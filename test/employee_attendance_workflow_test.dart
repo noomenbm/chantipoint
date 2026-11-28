@@ -62,7 +62,7 @@ void main() {
     f.clock.value = DateTime.utc(2026, 10, 19);
     f.workflow.clearInputError();
     await f.workflow.checkIn(siteDescription: 'Réparation à Montréal');
-    expect(f.workflow.state.status, EmployeeAttendanceStatus.confirmed);
+    expect(f.workflow.state.status, EmployeeAttendanceStatus.ready);
     expect(f.operations.transport.calls, hasLength(1));
   });
 
@@ -120,10 +120,10 @@ void main() {
             expect(f.contexts.length, contextsBefore);
             f.clock.value = DateTime.utc(2026, 10, 19, 12);
             await submit('  À Montréal, l’équipe répare l’entrée.  ');
-            expect(f.workflow.state.status, EmployeeAttendanceStatus.confirmed);
+            expect(f.workflow.state.status, EmployeeAttendanceStatus.ready);
             expect(f.keys.calls, 1);
             expect(f.location.calls, 1);
-            expect(f.contexts.length, contextsBefore + 1);
+            expect(f.contexts.length, contextsBefore + 3);
             expect(f.contexts.last.releaseCalls, 1);
             expect(
               f.operations.transport.calls.single.command.parameters[checkout
@@ -142,7 +142,7 @@ void main() {
               '2026-10-19T12:00:00.000Z',
             );
           } else {
-            expect(f.workflow.state.status, EmployeeAttendanceStatus.confirmed);
+            expect(f.workflow.state.status, EmployeeAttendanceStatus.ready);
             expect(
               f.operations.transport.calls.single.command.parameters[checkout
                   ? 'p_employee_note'
@@ -167,7 +167,7 @@ void main() {
         await (checkout
             ? f.workflow.checkOut(note: const CheckoutNoteIntent.replace(text))
             : f.workflow.checkIn(siteDescription: text));
-        expect(f.workflow.state.status, EmployeeAttendanceStatus.confirmed);
+        expect(f.workflow.state.status, EmployeeAttendanceStatus.ready);
         expect(
           f.operations.transport.calls.single.command.parameters[checkout
               ? 'p_employee_note'
@@ -450,12 +450,13 @@ void main() {
     expect(f.operations.record!.phase, JournalPhase.confirmed);
     canonical.complete(workflowSession());
     await operation;
-    expect(f.workflow.state.status, EmployeeAttendanceStatus.confirmed);
+    expect(f.workflow.state.status, EmployeeAttendanceStatus.ready);
     expect(f.workflow.state.session!.employeeNote, 'Note canonique fictive');
     expect(f.contexts.last.releaseCalls, 1);
-    // No presentation-layer compaction or second command behind a retained receipt.
-    expect(f.workflow.canCheckOut, isFalse);
-    expect(f.operations.record!.confirmation, isNotNull);
+    // The coordinator consumed the verified receipt without another command.
+    expect(f.workflow.canCheckOut, isTrue);
+    expect(f.operations.record!.phase, JournalPhase.empty);
+    expect(f.operations.transport.calls, hasLength(1));
   });
 
   for (final note in [
@@ -488,10 +489,53 @@ void main() {
         expect(command.parameters['p_note_action'], note.action.name);
         expect(command.parameters['p_employee_note'], note.text);
         expect(f.keys.calls, 1);
-        expect(f.workflow.state.session!.isActive, isFalse);
+        expect(f.workflow.state.session, isNull);
+        expect(f.workflow.canCheckIn, isTrue);
       },
     );
   }
+
+  test('automatic consumption holds busy through durable settlement', () async {
+    await f.workflow.refresh();
+    final compacting = Completer<void>();
+    final started = Completer<void>();
+    f.operations.storage.afterCas = (record) async {
+      if (record.phase == JournalPhase.empty) {
+        if (!started.isCompleted) started.complete();
+        await compacting.future;
+      }
+    };
+    final action = f.workflow.checkIn();
+    await started.future;
+    expect(f.workflow.isBusy, isTrue);
+    expect(f.workflow.canCheckIn, isFalse);
+    expect(f.workflow.canCheckOut, isFalse);
+    await f.workflow.checkIn();
+    await f.workflow.checkOut();
+    expect(f.operations.transport.calls, hasLength(1));
+    compacting.complete();
+    await action;
+    expect(f.workflow.canCheckOut, isTrue);
+    expect(f.operations.record!.phase, JournalPhase.empty);
+    expect(f.keys.calls, 1);
+    expect(f.location.calls, 1);
+  });
+
+  test(
+    'failed automatic consumption retains receipt and blocks new actions',
+    () async {
+      await f.workflow.refresh();
+      f.operations.storage.faults[JournalPhase.empty] =
+          JournalFault.beforeWrite;
+      await f.workflow.checkIn();
+      expect(f.workflow.canCheckIn, isFalse);
+      expect(f.workflow.canCheckOut, isFalse);
+      expect(f.operations.record!.phase, JournalPhase.confirmed);
+      expect(f.operations.record!.confirmation, isNotNull);
+      await f.workflow.checkIn();
+      expect(f.operations.transport.calls, hasLength(1));
+    },
+  );
 
   for (final classification in WorkSession.locationContexts) {
     test(
@@ -502,7 +546,7 @@ void main() {
         );
         await f.workflow.refresh();
         await f.workflow.checkIn();
-        expect(f.workflow.state.status, EmployeeAttendanceStatus.confirmed);
+        expect(f.workflow.state.status, EmployeeAttendanceStatus.ready);
         expect(f.workflow.state.session!.locationContext, classification);
       },
     );

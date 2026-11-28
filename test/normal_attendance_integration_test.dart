@@ -489,31 +489,27 @@ void main() {
         await h.workflow.refresh();
         expect(h.workflow.canCheckIn, true);
         await h.workflow.checkIn(siteDescription: '  À Montréal  ');
-        expect(h.workflow.state.status, EmployeeAttendanceStatus.confirmed);
-        final first = h.operations.record!;
+        expect(h.workflow.state.status, EmployeeAttendanceStatus.ready);
+        expect(h.operations.record!.phase, JournalPhase.empty);
+        expect(h.requests.where((r) => r.method == 'POST'), hasLength(1));
         expect(
-          h.requests.firstWhere((r) => r.method == 'POST').body,
-          first.command!.parametersJson,
-        );
-        expect(
-          first.confirmation!.dataJson,
-          jsonEncode(journalReceipt(first.command!)),
+          jsonDecode(
+            h.requests.firstWhere((r) => r.method == 'POST').body,
+          )['p_site_description'],
+          '  À Montréal  ',
         );
         expect(h.description, '  À Montréal  ');
-        expect(h.workflow.canCheckOut, false);
-        await h.workflow.consume();
         expect(h.workflow.canCheckOut, true);
         await h.workflow.checkOut(note: intent);
-        expect(h.workflow.state.status, EmployeeAttendanceStatus.confirmed);
-        expect(h.workflow.state.session!.isActive, false);
-        final last = h.operations.record!;
-        expect(last.command!.rpc, 'check_out_v2');
-        expect(last.command!.parameters['p_note_action'], intent.action.name);
-        expect(last.command!.parameters['p_employee_note'], intent.text);
-        expect(
-          h.requests.lastWhere((r) => r.method == 'POST').body,
-          last.command!.parametersJson,
-        );
+        expect(h.workflow.state.status, EmployeeAttendanceStatus.ready);
+        expect(h.workflow.canCheckIn, true);
+        expect(h.operations.record!.phase, JournalPhase.empty);
+        final last = h.requests.lastWhere((r) => r.method == 'POST');
+        expect(last.url.path, endsWith('/check_out_v2'));
+        final parameters = jsonDecode(last.body) as Map;
+        expect(parameters['p_note_action'], intent.action.name);
+        expect(parameters['p_employee_note'], intent.text);
+        expect(h.requests.where((r) => r.method == 'POST'), hasLength(2));
         expect(h.location.calls, 2);
         expect(h.composition.owner!.outstandingAttempts, 0);
       },
@@ -757,11 +753,8 @@ void main() {
       final screen = tester.widget<EmployeeAttendanceScreen>(
         find.byType(EmployeeAttendanceScreen),
       );
-      await tester.ensureVisible(find.text('Remplacer la note à la sortie'));
-      await tester.tap(find.text('Remplacer la note à la sortie'));
-      await tester.pumpAndSettle();
       await tester.enterText(
-        find.byKey(const ValueKey('checkout-note')),
+        find.byKey(const ValueKey('active-session-note')),
         'Brouillon conservé',
       );
       await tester.ensureVisible(find.text('Historique'));
@@ -779,7 +772,9 @@ void main() {
       );
       expect(
         tester
-            .widget<TextField>(find.byKey(const ValueKey('checkout-note')))
+            .widget<TextField>(
+              find.byKey(const ValueKey('active-session-note')),
+            )
             .controller!
             .text,
         'Brouillon conservé',
@@ -828,14 +823,10 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(
-        find.text('Note indisponible dans cette version du serveur.'),
+        find.textContaining('Note actuelle indisponible.'),
         findsOneWidget,
       );
-      expect(find.text('Aucune note enregistrée.'), findsNothing);
-      final button = tester.widget<OutlinedButton>(
-        find.widgetWithText(OutlinedButton, 'Enregistrer la note'),
-      );
-      expect(button.onPressed, null);
+      expect(find.text('Enregistrer la note'), findsNothing);
       await tester.pumpWidget(const SizedBox.shrink());
     },
   );

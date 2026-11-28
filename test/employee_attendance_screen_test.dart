@@ -42,13 +42,6 @@ void main() {
             f.operations.canonical.result = workflowSession(closed: true);
           }
           await mount(tester, f);
-          if (checkout) {
-            await tester.ensureVisible(
-              find.text('Remplacer la note à la sortie'),
-            );
-            await tester.tap(find.text('Remplacer la note à la sortie').last);
-            await tester.pumpAndSettle();
-          }
           final points = limit + offset;
           final original =
               '${'e\u0301' * (points ~/ 2)}${points.isOdd ? 'é' : ''}';
@@ -94,7 +87,7 @@ void main() {
             );
             await press(tester, button);
             await tester.pumpAndSettle();
-            expect(find.text('Pointage confirmé et vérifié.'), findsOneWidget);
+            expect(find.text('Terminer la vérification'), findsNothing);
             expect(
               f.operations.transport.calls.single.command.parameters[checkout
                   ? 'p_employee_note'
@@ -104,7 +97,7 @@ void main() {
             expect(f.location.calls, 1);
             expect(f.keys.calls, 1);
           } else {
-            expect(find.text('Pointage confirmé et vérifié.'), findsOneWidget);
+            expect(find.text('Terminer la vérification'), findsNothing);
             expect(
               f.operations.transport.calls.single.command.parameters[checkout
                   ? 'p_employee_note'
@@ -158,7 +151,7 @@ void main() {
           .parameters['p_site_description'],
       '  Chantier fictif  ',
     );
-    expect(find.text('Pointage confirmé et vérifié.'), findsOneWidget);
+    expect(find.text('Terminer la vérification'), findsNothing);
   });
 
   for (final entry in {
@@ -177,7 +170,10 @@ void main() {
         findsOneWidget,
       );
       expect(
-        find.text('Note enregistrée : Note canonique fictive'),
+        find.byWidgetPredicate(
+          (w) =>
+              w is TextField && w.controller!.text == 'Note canonique fictive',
+        ),
         findsOneWidget,
       );
       expect(find.text('Vérification : à examiner'), findsOneWidget);
@@ -212,7 +208,15 @@ void main() {
     ) async {
       f.setActive(workflowSession(note: entry.key, review: null));
       await mount(tester, f);
-      expect(find.text(entry.value), findsOneWidget);
+      expect(
+        tester
+            .widget<TextField>(
+              find.byKey(const ValueKey('active-session-note')),
+            )
+            .controller!
+            .text,
+        entry.key ?? '',
+      );
       expect(find.text('État de vérification indisponible'), findsOneWidget);
     });
   }
@@ -225,33 +229,9 @@ void main() {
         f.operations.canonical.result = workflowSession(closed: true);
         await mount(tester, f);
         if (action != CheckoutNoteAction.preserve) {
-          await tester.ensureVisible(
-            find.text(
-              action == CheckoutNoteAction.replace
-                  ? 'Remplacer la note à la sortie'
-                  : 'Effacer la note à la sortie',
-            ),
-          );
-          await tester.tap(
-            find
-                .text(
-                  action == CheckoutNoteAction.replace
-                      ? 'Remplacer la note à la sortie'
-                      : 'Effacer la note à la sortie',
-                )
-                .last,
-          );
-          await tester.pumpAndSettle();
-        }
-        if (action == CheckoutNoteAction.replace) {
-          expect(find.text('Note finale (brouillon)'), findsOneWidget);
           await tester.enterText(
-            find.byType(TextField),
-            '  Note finale fictive  ',
-          );
-          expect(
-            find.text('Note enregistrée : Note canonique fictive'),
-            findsOneWidget,
+            find.byKey(const ValueKey('active-session-note')),
+            action == CheckoutNoteAction.clear ? '' : '  Note finale fictive  ',
           );
         }
         await press(tester, 'Pointer une sortie');
@@ -265,7 +245,7 @@ void main() {
               ? '  Note finale fictive  '
               : null,
         );
-        expect(find.text('Session terminée'), findsOneWidget);
+        expect(f.workflow.canCheckIn, isTrue);
       },
     );
   }
@@ -326,8 +306,8 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    expect(find.text('Pointage confirmé et vérifié.'), findsOneWidget);
-    expect(f.workflow.canCheckOut, isFalse);
+    expect(find.text('Terminer la vérification'), findsNothing);
+    expect(f.workflow.canCheckOut, isTrue);
   });
 
   testWidgets(
@@ -456,9 +436,6 @@ void main() {
           home: EmployeeAttendanceScreen(workflow: f.workflow),
         ),
       );
-      await tester.pumpAndSettle();
-      await tester.ensureVisible(find.text('Remplacer la note à la sortie'));
-      await tester.tap(find.text('Remplacer la note à la sortie').last);
       await tester.pumpAndSettle();
       await tester.ensureVisible(find.byType(TextField));
       await tester.showKeyboard(find.byType(TextField));

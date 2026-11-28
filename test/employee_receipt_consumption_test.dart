@@ -33,7 +33,15 @@ void main() {
   tearDown(() => f.workflow.dispose());
   Future<void> checkIn() async {
     await f.workflow.refresh();
-    await f.workflow.checkIn();
+    // Stage a retained verified receipt directly through the real coordinator.
+    // These tests exercise explicit recovery consumption independently of the
+    // normal workflow, which now automatically consumes successful actions.
+    final captured = await f.capture.checkIn(
+      context: f.workflow.issueContext(),
+    );
+    final submission = captured.action!.handoff()!;
+    await f.workflow.coordinator.submit(submission.context, submission.command);
+    await f.workflow.refresh();
     expect(f.workflow.canConsume, isTrue);
     // Change the fictional server answer, not the observed session revision.
     // Only the subsequent owner-scoped SELECT establishes the active selection.
@@ -51,8 +59,8 @@ void main() {
     expect(f.workflow.canCheckIn, isFalse);
     f.operations.canonical.result = workflowSession(closed: true);
     await f.workflow.checkOut();
-    expect(f.workflow.state.status, EmployeeAttendanceStatus.confirmed);
-    expect(f.operations.record!.revision, 7);
+    expect(f.workflow.state.status, EmployeeAttendanceStatus.ready);
+    expect(f.operations.record!.revision, 8);
     f.active.result = null;
     f.active.currentId = null;
     await f.workflow.consume();
@@ -303,26 +311,24 @@ void main() {
   }
 
   testWidgets(
-    'French screen completes full cycle with explicit verification controls',
+    'French screen completes full cycle without routine verification controls',
     (tester) async {
       await tester.pumpWidget(
         MaterialApp(home: EmployeeAttendanceScreen(workflow: f.workflow)),
       );
       await tester.pumpAndSettle();
       await press(tester, 'Pointer une entrée');
-      expect(find.text('Terminer la vérification'), findsOneWidget);
-      expect(f.workflow.canCheckOut, isFalse);
+      expect(find.text('Terminer la vérification'), findsNothing);
+      expect(f.workflow.canCheckOut, isTrue);
       f.active.result = workflowSession();
       f.active.currentId = f.active.result!.id;
-      await press(tester, 'Terminer la vérification');
       expect(f.workflow.canCheckOut, isTrue);
       expect(find.text('Terminer la vérification'), findsNothing);
       f.operations.canonical.result = workflowSession(closed: true);
       await press(tester, 'Pointer une sortie');
-      expect(find.text('Session terminée'), findsOneWidget);
+      expect(f.workflow.canCheckIn, isTrue);
       f.active.result = null;
       f.active.currentId = null;
-      await press(tester, 'Terminer la vérification');
       expect(find.text('Aucune session active.'), findsOneWidget);
       expect(f.workflow.canCheckIn, isTrue);
       expect(f.operations.record!.revision, 8);
@@ -337,11 +343,10 @@ void main() {
         MaterialApp(home: EmployeeAttendanceScreen(workflow: f.workflow)),
       );
       await tester.pumpAndSettle();
+      f.operations.storage.faults[JournalPhase.empty] = JournalFault.afterWrite;
       await press(tester, 'Pointer une entrée');
       f.active.result = workflowSession();
       f.active.currentId = f.active.result!.id;
-      f.operations.storage.faults[JournalPhase.empty] = JournalFault.afterWrite;
-      await press(tester, 'Terminer la vérification');
       expect(
         find.textContaining(
           'La vérification sur cet appareil reste incertaine',

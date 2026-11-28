@@ -48,6 +48,12 @@ void main() {
       expect(h.noteReceipts.length, 3);
       await h.workflow.clearNote();
       expect(h.note, null);
+      expect(
+        jsonDecode(
+          h.requests.lastWhere((r) => r.method == 'POST').body,
+        )['p_note_action'],
+        'clear',
+      );
       expect(h.workflow.state.session!.employeeNote, null);
       expect(h.noteReceipts.length, 4);
       expect(h.location.calls, 0);
@@ -98,7 +104,7 @@ void main() {
         await start();
         await h.workflow.saveNote('saved');
         await h.workflow.checkOut(note: intent);
-        expect(h.workflow.state.status, EmployeeAttendanceStatus.confirmed);
+        expect(h.workflow.state.status, EmployeeAttendanceStatus.ready);
         expect(h.note, switch (intent.action) {
           CheckoutNoteAction.preserve => 'saved',
           CheckoutNoteAction.replace => 'final',
@@ -178,7 +184,7 @@ void main() {
           expect(h.workflow.state.noteSaveConfirmed, true);
         } else {
           await h.workflow.checkOut();
-          expect(h.workflow.state.status, EmployeeAttendanceStatus.confirmed);
+          expect(h.workflow.state.status, EmployeeAttendanceStatus.ready);
           expect(record().phase, SessionNotePhase.terminal);
         }
         expect(h.composition.owner!.outstandingAttempts, 0);
@@ -329,19 +335,161 @@ void main() {
         '  draft  ',
       );
       await tester.pump();
-      expect(find.text('Brouillon non enregistré.'), findsOneWidget);
+      expect(
+        find.textContaining('Modifications non enregistrées.'),
+        findsOneWidget,
+      );
       expect(h.note, null);
       await tester.tap(find.text('Enregistrer la note'));
       await tester.runAsync(() => h.workflow.settled);
       await tester.pumpAndSettle();
       expect(h.note, '  draft  ');
-      expect(find.text('Note enregistrée :   draft  '), findsOneWidget);
-      await tester.tap(find.text('Effacer la note enregistrée'));
+      expect(find.text('Note enregistrée.'), findsOneWidget);
+      await tester.enterText(
+        find.byKey(const ValueKey('active-session-note')),
+        '',
+      );
+      await tester.pump();
+      await tester.tap(find.text('Enregistrer la note'));
       await tester.runAsync(() => h.workflow.settled);
       await tester.pumpAndSettle();
       expect(h.note, null);
-      expect(find.text('Aucune note enregistrée.'), findsOneWidget);
+      expect(
+        tester
+            .widget<TextField>(
+              find.byKey(const ValueKey('active-session-note')),
+            )
+            .controller!
+            .text,
+        isEmpty,
+      );
       await tester.pumpWidget(const SizedBox.shrink());
     },
   );
+  testWidgets(
+    'uncertain Save retains draft across rebuild and explicit recovery',
+    (tester) async {
+      await tester.runAsync(start);
+      Widget screen() =>
+          MaterialApp(home: EmployeeAttendanceScreen(workflow: h.workflow));
+      await tester.pumpWidget(screen());
+      await tester.runAsync(() => h.workflow.settled);
+      await tester.pumpAndSettle();
+      final field = find.byKey(const ValueKey('active-session-note'));
+      const draft = '  Réparation du matériel  ';
+      await tester.enterText(field, draft);
+      await tester.pump();
+      h.loseReply = true;
+      await tester.tap(find.text('Enregistrer la note'));
+      await tester.runAsync(() => h.workflow.settled);
+      await tester.pumpAndSettle();
+      expect(h.workflow.canCheckOut, false);
+      expect(h.requests.where((r) => r.method == 'POST'), hasLength(1));
+      await tester.pumpWidget(screen());
+      await tester.pumpAndSettle();
+      h.loseReply = false;
+      await tester.ensureVisible(find.text('Vérifier la note conservée'));
+      await tester.tap(find.text('Vérifier la note conservée'));
+      await tester.runAsync(() => h.workflow.settled);
+      await tester.pumpAndSettle();
+      expect(tester.widget<TextField>(field).controller!.text, draft);
+      expect(h.note, draft);
+      expect(h.noteReceipts, hasLength(1));
+      expect(h.requests.where((r) => r.method == 'POST'), hasLength(2));
+      expect(find.text('Note enregistrée.'), findsOneWidget);
+      await tester.pumpWidget(const SizedBox.shrink());
+    },
+  );
+  testWidgets(
+    'cold note recovery with no remaining active session has no editor',
+    (tester) async {
+      await tester.runAsync(start);
+      h.loseReply = true;
+      await tester.runAsync(() => h.workflow.saveNote('retained'));
+      h.workflow.dispose();
+      h.workflow = h.composition.createWorkflow(h.auth.controller.state.user!);
+      await tester.pumpWidget(
+        MaterialApp(home: EmployeeAttendanceScreen(workflow: h.workflow)),
+      );
+      await tester.runAsync(() => h.workflow.settled);
+      await tester.pumpAndSettle();
+      h.loseReply = false;
+      h.active = false;
+      h.closed = true;
+      await tester.ensureVisible(find.text('Vérifier la note conservée'));
+      await tester.tap(find.text('Vérifier la note conservée'));
+      await tester.runAsync(() => h.workflow.settled);
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      expect(h.workflow.state.session, isNull);
+      expect(h.workflow.state.noteSaveConfirmed, true);
+      expect(find.byKey(const ValueKey('active-session-note')), findsNothing);
+      expect(h.noteReceipts, hasLength(1));
+      await tester.pumpWidget(const SizedBox.shrink());
+    },
+  );
+  testWidgets(
+    'saving disables conflicting checkout and settles exact draft once',
+    (tester) async {
+      await tester.runAsync(start);
+      await tester.pumpWidget(
+        MaterialApp(home: EmployeeAttendanceScreen(workflow: h.workflow)),
+      );
+      await tester.runAsync(() => h.workflow.settled);
+      await tester.pumpAndSettle();
+      final field = find.byKey(const ValueKey('active-session-note'));
+      await tester.enterText(field, 'exact draft');
+      await tester.pump();
+      h.responseGate = Completer<void>();
+      h.submitted = Completer<void>();
+      await tester.tap(find.text('Enregistrer la note'));
+      await tester.runAsync(() => h.submitted!.future);
+      await tester.pump();
+      expect(tester.widget<TextField>(field).enabled, false);
+      expect(h.workflow.canCheckOut, false);
+      expect(find.text('Enregistrement…'), findsOneWidget);
+      await h.workflow.checkOut();
+      h.responseGate!.complete();
+      await tester.runAsync(() => h.workflow.settled);
+      await tester.pumpAndSettle();
+      expect(h.note, 'exact draft');
+      expect(h.requests.where((r) => r.method == 'POST'), hasLength(1));
+      expect(h.workflow.canCheckOut, true);
+      await tester.pumpWidget(const SizedBox.shrink());
+    },
+  );
+  for (final draft in ['', '  Note finale  ']) {
+    testWidgets(
+      'checkout atomically carries current field ${draft.isEmpty ? "clear" : "replace"}',
+      (tester) async {
+        await tester.runAsync(start);
+        h.note = 'previous';
+        await tester.pumpWidget(
+          MaterialApp(home: EmployeeAttendanceScreen(workflow: h.workflow)),
+        );
+        await tester.runAsync(() => h.workflow.settled);
+        await tester.pumpAndSettle();
+        await tester.enterText(
+          find.byKey(const ValueKey('active-session-note')),
+          draft,
+        );
+        await tester.pump();
+        await tester.ensureVisible(find.text('Pointer une sortie'));
+        await tester.tap(find.text('Pointer une sortie'));
+        await tester.runAsync(() => h.workflow.settled);
+        await tester.pumpAndSettle();
+        expect(h.note, draft.isEmpty ? null : draft);
+        expect(h.workflow.canCheckIn, true);
+        expect(h.operations.record!.phase, JournalPhase.empty);
+        final post = h.requests.where((r) => r.method == 'POST').single;
+        expect(post.url.path, endsWith('/check_out_v2'));
+        expect(
+          jsonDecode(post.body)['p_note_action'],
+          draft.isEmpty ? 'clear' : 'replace',
+        );
+        expect(find.text('Terminer la vérification'), findsNothing);
+        await tester.pumpWidget(const SizedBox.shrink());
+      },
+    );
+  }
 }

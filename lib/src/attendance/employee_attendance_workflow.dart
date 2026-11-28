@@ -437,6 +437,16 @@ final class EmployeeAttendanceWorkflow extends ChangeNotifier {
 
   Future<void> consume() async {
     if (!canConsume || !_begin()) return;
+    try {
+      await _consumeConfirmation();
+    } finally {
+      _finish();
+    }
+  }
+
+  // Used inside the original action's busy interval, so no second intent can
+  // enter between verified confirmation, durable consumption and canonical read.
+  Future<void> _consumeConfirmation() async {
     AttendanceOperationContext? context;
     var transferred = false;
     try {
@@ -511,7 +521,6 @@ final class EmployeeAttendanceWorkflow extends ChangeNotifier {
       }
     } finally {
       if (context != null && !transferred) await _release(context);
-      _finish();
     }
   }
 
@@ -678,6 +687,12 @@ final class EmployeeAttendanceWorkflow extends ChangeNotifier {
           ),
           context,
         );
+      }
+      // Only a fully verified receipt plus canonical publication reaches this
+      // state. Uncertain, stale and recovery results never start auto-consumption.
+      if (_visible(context) &&
+          state.status == EmployeeAttendanceStatus.confirmed) {
+        await _consumeConfirmation();
       }
     } on AttendanceIntegrationFailure catch (failure) {
       _emptyJournal = false;

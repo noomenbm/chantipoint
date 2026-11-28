@@ -5,6 +5,7 @@ import 'package:chantipoint/src/attendance/attendance_operation_transport.dart';
 import 'package:chantipoint/src/attendance/attendance_operation_coordinator.dart';
 import 'package:chantipoint/src/attendance/employee_attendance_workflow.dart';
 import 'package:chantipoint/src/attendance/journal/journal_verifier.dart';
+import 'package:chantipoint/src/attendance/journal/journal_record.dart';
 import 'package:flutter/foundation.dart';
 
 import 'fake_attendance_operation_ports.dart';
@@ -56,7 +57,22 @@ class WorkflowActiveSessions extends ChangeNotifier
 }
 
 class EmployeeWorkflowFixture {
-  EmployeeWorkflowFixture({this.verifier});
+  EmployeeWorkflowFixture({this.verifier}) {
+    active.onRead = () async {
+      // Simulate the fresh active-session SELECT after settlement, rather than
+      // returning the fixture's pre-action selection forever.
+      if (operations.transport.calls.isNotEmpty &&
+          operations.record?.phase == JournalPhase.empty) {
+        final canonical = operations.canonical.onRead == null
+            ? operations.canonical.result
+            : await operations.canonical.onRead!();
+        final session = canonical?.isActive == true ? canonical : null;
+        active.currentId = session?.id;
+        return session;
+      }
+      return active.result;
+    };
+  }
   final JournalVerifier? verifier;
   final operations = FictionalAttendanceOperations();
   final location = FakeLocationAcquisition();
