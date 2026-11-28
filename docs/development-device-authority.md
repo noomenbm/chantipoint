@@ -1,5 +1,12 @@
 # Bounded development installation authority
 
+**M3.8 current pilot policy:** ordinary fresh employee installations use the
+[authenticated pilot initializer](pilot-installation.md), without a manual
+operator signature. Existing signed installations keep the verification-only
+compatibility path described here; their original approval and journals are
+not replaced. Historical gate/provisioning statements below are not current
+deployment instructions.
+
 Current follow-up (2026-10-25): the existing hosted deployment has seven reviewed
 migrations, gate 2 and its original epoch; the working developer phone has signed
 native authority. The [client beta](client-beta-jamal.md) adds a separate temporary

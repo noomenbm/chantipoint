@@ -11,6 +11,7 @@ import 'package:chantipoint/src/attendance/employee_attendance_workflow.dart';
 import 'package:chantipoint/src/attendance/integration/attendance_integration_guard.dart';
 import 'package:chantipoint/src/attendance/integration/development_attendance_authority.dart';
 import 'package:chantipoint/src/attendance/integration/normal_attendance_composition.dart';
+import 'package:chantipoint/src/attendance/integration/pilot_attendance_authority.dart';
 import 'package:chantipoint/src/attendance/journal/journal_command.dart';
 import 'package:chantipoint/src/attendance/journal/journal_json.dart';
 import 'package:chantipoint/src/attendance/journal/journal_record.dart';
@@ -159,6 +160,7 @@ class Harness {
     bool development = false,
     String publicKey = '',
     DevelopmentEnrollmentEvidence? enrollment,
+    PilotInstallationEvidence? pilotInstallation,
   }) async {
     this.projection = projection;
     approval.approved = approved;
@@ -173,6 +175,7 @@ class Harness {
         attendanceEnvironmentId: namespace
             ? journalBinding().environmentId
             : '',
+        pilotAttendanceEnabled: pilotInstallation != null,
         developmentAttendanceOperatorPublicKey: publicKey,
       ),
       client: client,
@@ -185,9 +188,10 @@ class Harness {
         return source;
       },
       locationFactory: () => location,
-      cutover: development ? null : approval,
-      projection: development ? null : projection,
+      cutover: development || pilotInstallation != null ? null : approval,
+      projection: development || pilotInstallation != null ? null : projection,
       developmentEnrollment: enrollment,
+      pilotInstallation: pilotInstallation,
     );
     await auth.login();
     workflow = composition.createWorkflow(auth.controller.state.user!);

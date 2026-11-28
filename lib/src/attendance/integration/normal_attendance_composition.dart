@@ -28,6 +28,7 @@ import '../scoped_attendance_active_session_reader.dart';
 import '../supabase_attendance_operation_transport.dart';
 import 'attendance_integration_guard.dart';
 import 'development_attendance_authority.dart';
+import 'pilot_attendance_authority.dart';
 
 typedef EmployeeAttendanceWorkflowFactory = EmployeeAttendanceWorkflow Function(
   AuthorizedUser user,
@@ -49,6 +50,7 @@ final class NormalAttendanceComposition {
     AttendanceCutoverAuthority? cutover,
     AttendanceSessionProjection? projection,
     DevelopmentEnrollmentEvidence? developmentEnrollment,
+    PilotInstallationEvidence? pilotInstallation,
   }) : client = client ?? http.Client(),
        _locationFactory =
            locationFactory ??
@@ -85,7 +87,25 @@ final class NormalAttendanceComposition {
         isDevelopmentOperatorPublicKey(
           config.developmentAttendanceOperatorPublicKey,
         );
-    final development = cutover == null && configuredDevelopment
+    final pilot =
+        cutover == null &&
+            config.pilotAttendanceEnabled &&
+            !kIsWeb &&
+            owner != null
+        ? PilotAttendanceAuthority(
+            installation:
+                pilotInstallation ??
+                AndroidPilotInstallation(
+                  operatorPublicKey:
+                      config.developmentAttendanceOperatorPublicKey,
+                ),
+            isCurrent: (identity) => owner?.isCurrent(identity) ?? false,
+            requireCapability: (identity) =>
+                transport.requireV2Capability(identity),
+          )
+        : null;
+    final development =
+        cutover == null && pilot == null && configuredDevelopment
         ? DevelopmentAttendanceAuthority(
             enrollment:
                 developmentEnrollment ??
@@ -100,13 +120,17 @@ final class NormalAttendanceComposition {
         : null;
     final sessionProjection =
         projection ??
-        (development != null
+        (development != null || pilot != null
             ? AttendanceSessionProjection.v2
             : AttendanceSessionProjection.legacy);
     guard = AttendanceIntegrationGuard(
       configurationMessage: configurationMessage,
-      cutover: cutover ?? development ?? const UnapprovedAttendanceCutover(),
-      verifyDevice: development?.verify,
+      cutover:
+          cutover ??
+          pilot ??
+          development ??
+          const UnapprovedAttendanceCutover(),
+      verifyDevice: pilot?.verify ?? development?.verify,
       inspectLegacy:
           inspectLegacy ??
           (binding) async =>

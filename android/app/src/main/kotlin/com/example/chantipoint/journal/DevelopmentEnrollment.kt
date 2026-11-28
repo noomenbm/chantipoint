@@ -28,7 +28,7 @@ internal class DevelopmentEnrollment(private val context: Context,
 
     private fun supported() {
         if (context.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE == 0 ||
-            context.packageName !in setOf("com.example.chantipoint", "com.example.chantipoint.journalvalidation", "com.example.chantipoint.enrollmentvalidation")) {
+            context.packageName !in setOf("com.example.chantipoint", "com.example.chantipoint.journalvalidation", "com.example.chantipoint.enrollmentvalidation", "com.example.chantipoint.pilotvalidation")) {
             problem("journal_illegal_transition")
         }
     }
@@ -167,14 +167,16 @@ internal class DevelopmentEnrollment(private val context: Context,
     fun requireOldWriterAllowed() {
         // Applies also in release builds. Cannot fence already submitted work or
         // older APKs that do not execute this check; server retirement is separate.
-        if (keys().containsAlias(alias) || markerPresent()) problem("journal_illegal_transition")
+        if (hasRetainedEnrollment() || PilotInstallation.isPresent(context)) problem("journal_illegal_transition")
     }
+    fun hasRetainedEnrollment(): Boolean = keys().containsAlias(alias) || markerPresent()
 
     /** Explicit operator tooling only. Normal app calls neither prepare nor install.
      * Creating the installation key irreversibly retires old writers in this APK.
      */
     private fun preparationCheckpoint(binding: SlotBinding, approvalRef: String, maintenanceRef: String): String {
         supported()
+        if (PilotInstallation.isPresent(context)) problem("journal_illegal_transition")
         text(approvalRef, 128); text(maintenanceRef, 128)
         if (!Regex("^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$").matches(binding.values[0])) problem("journal_identity_mismatch")
         if (root.exists() && existingRoot().any { it.name != "enrollment.lock" }) problem("journal_unreadable")

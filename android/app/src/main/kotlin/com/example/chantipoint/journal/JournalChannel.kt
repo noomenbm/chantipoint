@@ -41,7 +41,7 @@ class JournalChannel internal constructor(context: Context, messenger: BinaryMes
         }
         if (call.method !in setOf("read", "compareAndSwap", "inspectRecoveryV1", "normalizeRecoveryV1",
                 "readDevelopmentEnrollmentV1", "prepareDevelopmentEnrollmentV1", "installDevelopmentEnrollmentV1",
-                "inspectDevelopmentInventoryV1", "requireOldWriterAllowedV1",
+                "inspectDevelopmentInventoryV1", "requireOldWriterAllowedV1", "initializePilotInstallationV1", "readPilotInstallationV1",
                 "inspectLegacySourceV1", "verifyMigrationTargetV1", "cleanupLegacySourceV1",
                 "requireMigrationValidationV1", "verifyCompletedMigrationV1", "verifyRecordV1")) {
             result.notImplemented(); return
@@ -49,6 +49,21 @@ class JournalChannel internal constructor(context: Context, messenger: BinaryMes
         try { worker.execute {
             try {
                 val args = call.arguments as? Map<*, *> ?: problem("journal_corrupt")
+                if (call.method in setOf("initializePilotInstallationV1", "readPilotInstallationV1")) {
+                    val initialize = call.method == "initializePilotInstallationV1"
+                    exactFields(args, setOf("api_version", "binding", "operator_public_key") + if (initialize) setOf("empty_record") else emptySet())
+                    if (channelInteger(args["api_version"]) != 1L) problem("journal_unsupported_format")
+                    val publicKey = args["operator_public_key"] as? String ?: problem("journal_corrupt")
+                    if (publicKey.length > 512) problem("journal_corrupt")
+                    if (initialize) {
+                        val bytes = args["empty_record"] as? ByteArray ?: problem("journal_corrupt")
+                        if (bytes.size !in 1..RECORD_LIMIT) problem("journal_corrupt")
+                    }
+                    val response = PilotInstallation(applicationContext).verify(SlotBinding.parse(args["binding"]), publicKey,
+                        if (initialize) (args["empty_record"] as? ByteArray ?: problem("journal_corrupt")).copyOf() else null)
+                    main.post { if (active.get()) result.success(response) }
+                    return@execute
+                }
                 if (call.method in setOf("readDevelopmentEnrollmentV1", "prepareDevelopmentEnrollmentV1",
                         "installDevelopmentEnrollmentV1", "inspectDevelopmentInventoryV1", "requireOldWriterAllowedV1")) {
                     exactFields(args, when (call.method) {

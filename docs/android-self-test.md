@@ -1,4 +1,10 @@
-# Autotest Android → administration — M3.7
+# Autotest Android → administration — M3.8
+
+Installation pilote actuelle : voir [pilot-installation.md](pilot-installation.md).
+Le candidat universel M3.8 remplace la procédure d’activation manuelle pour les
+installations neuves autorisées. Une mise à jour du Redmi conserve le paquet,
+la signature et toutes les données; son autorisation signée reste vérifiée.
+La recette M3.7 et son APK ci-dessous restent l’historique du jalon précédent.
 
 ## Démarrage M3.7
 

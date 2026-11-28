@@ -1,3 +1,6 @@
+import java.io.File
+import java.util.Properties
+
 plugins {
     id("com.android.application")
     // The Flutter Gradle Plugin must be applied after the Android and Kotlin Gradle plugins.
@@ -9,12 +12,40 @@ val journalValidation = providers.gradleProperty("journalValidation").orNull == 
 val locationValidation = providers.gradleProperty("locationValidation").orNull == "true"
 val enrollmentValidation = providers.gradleProperty("enrollmentValidation").orNull == "true"
 val activationUtility = providers.gradleProperty("activationUtility").orNull == "true"
-check(listOf(journalValidation, locationValidation, enrollmentValidation).count { it } <= 1)
+val pilotAttendance = providers.gradleProperty("pilotAttendance").orNull == "true"
+val pilotValidation = providers.gradleProperty("pilotValidation").orNull == "true"
+check(listOf(journalValidation, locationValidation, enrollmentValidation, pilotValidation).count { it } <= 1)
+
+// Debug pilot updates retain the existing certificate. Release signing must be
+// deliberately configured with an external properties file; never fall back to debug.
+val signingPath = providers.gradleProperty("releaseSigningProperties").orNull
+    ?: System.getenv("CHANTIPOINT_RELEASE_SIGNING_PROPERTIES")
+val privateSigning = signingPath?.let { path ->
+    val source = File(path).canonicalFile
+    check(source.isFile && !source.toPath().startsWith(rootDir.parentFile.canonicalFile.toPath())) {
+        "Release signing properties must exist outside the repository"
+    }
+    Properties().apply { source.inputStream().use { load(it) } }.also { properties ->
+        for (field in listOf("storeFile", "storePassword", "keyAlias", "keyPassword")) {
+            check(!properties.getProperty(field).isNullOrBlank()) { "Incomplete external release signing configuration" }
+        }
+        val store = File(properties.getProperty("storeFile"))
+        check(store.isAbsolute && store.isFile && !store.canonicalFile.toPath().startsWith(rootDir.parentFile.canonicalFile.toPath())) {
+            "Release keystore must exist outside the repository"
+        }
+    }
+}
+gradle.taskGraph.whenReady {
+    check(privateSigning != null || allTasks.none { it.project == project && it.name.contains("Release") }) {
+        "Release requires external signing configuration; use the explicitly labelled debug pilot candidate for development"
+    }
+}
 
 android {
     namespace = "com.example.chantipoint"
     compileSdk = flutter.compileSdkVersion
     ndkVersion = flutter.ndkVersion
+    buildFeatures { buildConfig = true }
 
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
@@ -24,6 +55,12 @@ android {
     defaultConfig {
         // TODO: Specify your own unique Application ID (https://developer.android.com/studio/build/application-id.html).
         applicationId = "com.example.chantipoint"
+        buildConfigField("boolean", "PILOT_ATTENDANCE_ENABLED", pilotAttendance.toString())
+        if (pilotValidation) {
+            check(pilotAttendance)
+            applicationIdSuffix = ".pilotvalidation"
+            testInstrumentationRunner = "com.example.chantipoint.journal.PilotInstallationInstrumentation"
+        }
         manifestPlaceholders["appLabel"] = if (activationUtility) "Activation ChantiPoint" else "ChantiPoint"
         if (enrollmentValidation) {
             applicationIdSuffix = ".enrollmentvalidation"
@@ -49,11 +86,17 @@ android {
         versionName = flutter.versionName
     }
 
+    signingConfigs {
+        if (privateSigning != null) create("privateRelease") {
+            storeFile = File(privateSigning.getProperty("storeFile"))
+            storePassword = privateSigning.getProperty("storePassword")
+            keyAlias = privateSigning.getProperty("keyAlias")
+            keyPassword = privateSigning.getProperty("keyPassword")
+        }
+    }
     buildTypes {
         release {
-            // TODO: Add your own signing config for the release build.
-            // Signing with the debug keys for now, so `flutter run --release` works.
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = signingConfigs.findByName("privateRelease")
         }
     }
 }

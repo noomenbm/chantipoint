@@ -10,6 +10,7 @@ class SupabaseEnvironmentConfig {
     this.developmentAttendanceOperatorPublicKey = '',
     this.historyNotesEnabled = false,
     this.historyReviewEnabled = false,
+    this.pilotAttendanceEnabled = false,
   });
 
   factory SupabaseEnvironmentConfig.fromEnvironment() {
@@ -34,6 +35,9 @@ class SupabaseEnvironmentConfig {
           ? 'SUPABASE_PUBLISHABLE_KEY'
           : 'SUPABASE_ANON_KEY',
       attendanceEnvironmentId: attendanceEnvironmentId,
+      pilotAttendanceEnabled: const bool.fromEnvironment(
+        'ATTENDANCE_PILOT_ENABLED',
+      ),
       developmentAttendanceOperatorPublicKey: const String.fromEnvironment(
         'DEVELOPMENT_ATTENDANCE_OPERATOR_PUBLIC_KEY',
       ),
@@ -54,6 +58,8 @@ class SupabaseEnvironmentConfig {
   // Historical journal bindings are not rewritten to conform to this contract.
   // Missing does not disable login/History and NEVER creates an invented binding.
   final String attendanceEnvironmentId;
+  // Explicit pilot build selection, never employee authorization by itself.
+  final bool pilotAttendanceEnabled;
   // Independent public trust anchor; never obtained from capability or journals.
   // Only DEBUG composition may select its verifier; configuration grants nothing.
   final String developmentAttendanceOperatorPublicKey;
