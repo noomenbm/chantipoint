@@ -356,7 +356,9 @@ class AttendanceOperationCoordinator {
   /// earlier failed cleanup succeeded. Never writes or consumes another record.
   Future<AttendanceOperationResult> recoverEmpty(
     AttendanceOperationContext context,
-  ) => _run(context, (owner) async {
+  ) => _run(context, _recoverEmpty);
+
+  Future<AttendanceOperationResult> _recoverEmpty(_Owner owner) async {
     final stored = await _readRecoveryBytes(owner);
     final read = stored.issue != null
         ? JournalReadResult.blocked(stored.issue!)
@@ -418,22 +420,37 @@ class AttendanceOperationCoordinator {
       owner,
       snapshot: AttendanceOperationSnapshot(record, null),
     );
-  });
+  }
 
   /// Selection and journal gating share the binding queue and context lifetime.
   /// A consumed receipt never supplies the active/no-active answer.
+  /// Startup alone may opt into one exact native empty-checkpoint verification;
+  /// all command-bearing states retain their existing recovery requirements.
   Future<AttendanceOperationResult> readActive(
     AttendanceOperationContext context,
-    AttendanceActiveSessionQuery query,
-  ) => _run(context, (owner) async {
+    AttendanceActiveSessionQuery query, {
+    bool verifyEmpty = false,
+  }) => _run(context, (owner) async {
     final read = await _read(owner);
     final gate = _gate(owner, read);
     if (gate != null) return gate;
     if (read.record?.command != null) {
       return _unresolved(owner, AttendanceOperationProblem.pendingCommand);
     }
-    final emptyGate = _emptyGate(owner, read.record);
-    if (emptyGate != null) return emptyGate;
+    var record = read.record;
+    final emptyGate = _emptyGate(owner, record);
+    if (emptyGate != null) {
+      if (!verifyEmpty || record?.phase != JournalPhase.empty) return emptyGate;
+      // Startup may verify only CURRENT empty state, with the same native
+      // durability barrier and exact reread as explicit recovery. Never replay,
+      // consume a retained receipt or dispatch an attendance command here.
+      final verified = await _recoverEmpty(owner);
+      if (verified.outcome != AttendanceOperationOutcome.emptyVerified) {
+        return verified;
+      }
+      owner.check();
+      record = verified.snapshot!.record;
+    }
     WorkSession? active;
     try {
       owner.check();
@@ -453,7 +470,7 @@ class AttendanceOperationCoordinator {
       );
     }
     final after = await _read(owner);
-    if (after.issue != null || !_sameRecord(after.record, read.record)) {
+    if (after.issue != null || !_sameRecord(after.record, record)) {
       _emptyProof.remove(owner.key);
       return _unresolved(
         owner,
@@ -465,7 +482,7 @@ class AttendanceOperationCoordinator {
       AttendanceOperationOutcome.ready,
       owner,
       snapshot: AttendanceOperationSnapshot(
-        read.record ?? JournalRecord.absent(owner.identity.binding),
+        record ?? JournalRecord.absent(owner.identity.binding),
         active,
       ),
     );

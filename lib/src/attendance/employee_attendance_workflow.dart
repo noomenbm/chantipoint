@@ -177,6 +177,7 @@ final class EmployeeAttendanceWorkflow extends ChangeNotifier {
   bool _disposed = false;
   bool _busy = false;
   bool _emptyJournal = false;
+  bool _startupChecked = false;
   Completer<void>? _settlement;
 
   EmployeeAttendanceState get state =>
@@ -307,6 +308,18 @@ final class EmployeeAttendanceWorkflow extends ChangeNotifier {
     }
   }
 
+  /// One startup attempt. Empty checkpoints may use existing native verification;
+  /// pending attendance/notes and retained confirmations keep explicit recovery.
+  Future<void> initialize() async {
+    if (_startupChecked || !_begin()) return;
+    _startupChecked = true;
+    try {
+      await _refreshSelection(verifyEmpty: true);
+    } finally {
+      _finish();
+    }
+  }
+
   /// Refresh does not replay or submit. A readable confirmed record still needs
   /// C3 proof; restart recovery is a separate explicit control.
   Future<void> refresh() async {
@@ -321,6 +334,7 @@ final class EmployeeAttendanceWorkflow extends ChangeNotifier {
   Future<void> _refreshSelection({
     AttendanceOperationIdentity? expected,
     int? expectedSessionRevision,
+    bool verifyEmpty = false,
   }) async {
     if (_disposed) return;
     AttendanceOperationContext? context;
@@ -394,14 +408,22 @@ final class EmployeeAttendanceWorkflow extends ChangeNotifier {
         transferred = true;
         if (notes == null) {
           _apply(
-            await coordinator.readActive(context, activeSessions),
+            await coordinator.readActive(
+              context,
+              activeSessions,
+              verifyEmpty: verifyEmpty,
+            ),
             context,
           );
         } else {
           _applyNote(
             await notes!.attendanceOperation(
               context,
-              (child) => coordinator.readActive(child, activeSessions),
+              (child) => coordinator.readActive(
+                child,
+                activeSessions,
+                verifyEmpty: verifyEmpty,
+              ),
             ),
             context,
           );

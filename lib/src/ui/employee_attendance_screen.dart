@@ -36,7 +36,7 @@ class _EmployeeAttendanceScreenState extends State<EmployeeAttendanceScreen> {
   void initState() {
     super.initState();
     widget.workflow.addListener(_workflowChanged);
-    unawaited(widget.workflow.refresh());
+    unawaited(widget.workflow.initialize());
   }
 
   void _workflowChanged() {
@@ -78,7 +78,7 @@ class _EmployeeAttendanceScreenState extends State<EmployeeAttendanceScreen> {
       _submittedNote = null;
       _sessionId = null;
       widget.workflow.addListener(_workflowChanged);
-      unawaited(widget.workflow.refresh());
+      unawaited(widget.workflow.initialize());
     }
   }
 
@@ -268,12 +268,15 @@ class _EmployeeAttendanceScreenState extends State<EmployeeAttendanceScreen> {
                       minLines: 1,
                       maxLines: 3,
                       decoration: InputDecoration(
-                        labelText: 'Description du lieu (facultative)',
+                        labelText: 'Lieu de travail (facultatif)',
+                        floatingLabelBehavior: FloatingLabelBehavior.always,
+                        hintText:
+                            'Chantier rue Principale, atelier JMService, etc.',
                         helperText:
-                            'Décrivez le lieu de travail. Ce champ '
-                            'n’est pas la note de la session et ne détermine '
-                            'pas sa classification.',
-                        helperMaxLines: 4,
+                            'Indiquez où vous travaillez. La note de session '
+                            'décrit le travail effectué ou une information utile. '
+                            'Le classement du lieu reste basé sur les observations GPS.',
+                        helperMaxLines: 5,
                         counterText:
                             '${_description.text.runes.length} / '
                             '${AttendanceActionCapture.siteDescriptionLimit} caractères Unicode',
@@ -351,9 +354,9 @@ String _message(EmployeeAttendanceStatus status) => switch (status) {
   EmployeeAttendanceStatus.consumingConfirmation =>
     'Finalisation de la vérification sur cet appareil…',
   EmployeeAttendanceStatus.consumptionUnresolved =>
-    'La vérification sur cet appareil reste incertaine. Actualisez puis réessayez '
-        'la vérification avant un nouveau pointage. Aucun nouveau pointage '
-        'n’est autorisé pour le moment.',
+    'La vérification du pointage n’a pas pu être terminée sur cet appareil. '
+        'Aucun nouveau pointage ne sera envoyé avant sa résolution. '
+        'Actualisez, puis réessayez la vérification.',
   EmployeeAttendanceStatus.acquiringLocation =>
     'Recherche ponctuelle de la position… Une position indisponible ne signifie '
         'pas que le pointage a échoué.',

@@ -349,7 +349,7 @@ void main() {
       f.active.currentId = f.active.result!.id;
       expect(
         find.textContaining(
-          'La vérification sur cet appareil reste incertaine',
+          'La vérification du pointage n’a pas pu être terminée',
         ),
         findsOneWidget,
       );

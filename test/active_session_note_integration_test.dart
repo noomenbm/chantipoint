@@ -29,6 +29,35 @@ void main() {
     expect(h.workflow.canSaveNote, true);
   }
 
+  for (final closed in [false, true]) {
+    test('normal cold startup after saved note${closed ? " and checkout" : ""} '
+        'preserves journals without another POST', () async {
+      await h.start();
+      await h.workflow.initialize();
+      await h.workflow.checkIn(siteDescription: 'Atelier fictif');
+      await h.workflow.saveNote('Réparation terminée.');
+      if (closed) await h.workflow.checkOut();
+      final attendanceBytes = h.operations.disk.snapshot(journalBinding());
+      final noteBytes = List<int>.of(
+        h.notes.disk.records[journalBinding().storageIdentity]!,
+      );
+      final posts = h.requests.where((r) => r.method == 'POST').length;
+      await h.composition.close();
+      await h.start();
+      await h.workflow.initialize();
+      expect(h.workflow.state.status, EmployeeAttendanceStatus.ready);
+      expect(h.workflow.canCheckIn, closed);
+      expect(h.workflow.canCheckOut, !closed);
+      if (!closed) {
+        expect(h.workflow.state.session!.employeeNote, 'Réparation terminée.');
+      }
+      expect(h.operations.disk.snapshot(journalBinding()), attendanceBytes);
+      expect(h.notes.disk.records[journalBinding().storageIdentity], noteBytes);
+      expect(h.requests.where((r) => r.method == 'POST').length, posts);
+      expect(h.composition.owner!.outstandingAttempts, 0);
+    });
+  }
+
   SessionNoteRecord record() => SessionNoteRecord.decode(
     h.notes.disk.records[journalBinding().storageIdentity]!,
     journalBinding(),
@@ -173,7 +202,7 @@ void main() {
         final original = record().command!;
         await h.composition.close();
         await h.start();
-        await h.workflow.refresh();
+        await h.workflow.initialize();
         expect(h.workflow.state.recovery, AttendanceRecoveryAction.recoverNote);
         h.loseReply = false;
         await h.workflow.recover();

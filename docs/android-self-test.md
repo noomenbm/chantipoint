@@ -1,4 +1,85 @@
-# Autotest Android → administration — M3.3 / M3.4
+# Autotest Android → administration — M3.7
+
+## Démarrage M3.7
+
+Cause du bouton de vérification récurrent : après consommation d’un justificatif,
+le journal conserve un checkpoint vide chiffré, mais `_emptyProof` est une preuve
+en mémoire du coordinateur. Un redémarrage perd cette preuve. La simple lecture
+du checkpoint ne prouve pas sa durabilité; auparavant l’écran attendait la
+vérification native explicite, même après une entrée/sortie entièrement terminée.
+
+L’écran appelle maintenant `initialize()` une seule fois par workflow. Sous les
+mêmes gardes d’identité, d’autorisation, de file d’opérations et de notes, la
+sélection peut vérifier un checkpoint **vide uniquement** avec le mécanisme
+`recoverEmpty` existant : barrière native, comparaison exacte des octets et
+relecture indépendante. Puis une sélection canonique détermine si une session
+est active. Cette vérification n’écrit pas de commande, ne renvoie aucune
+présence/note et ne crée pas de clé ni d’observation GPS. Une preuve déjà valable
+évite la barrière; aucun nouvel appel serveur n’est ajouté par cette vérification.
+
+Une commande conservée, une note/sortie en attente, un journal altéré ou une
+vérification native non concluante restent bloqués. Il n’y a ni boucle de reprise,
+ni consommation automatique d’un ancien justificatif, ni déduction d’un succès
+après délai. La récupération explicite reste disponible; **Actualiser le pointage**
+ne déclenche pas de nouvelle tentative automatique de vérification native.
+
+Le champ **Lieu de travail (facultatif)** reste visiblement étiqueté avant l’entrée,
+avec l’exemple « Chantier rue Principale, atelier JMService, etc. ». Il décrit où
+l’employé travaille; la note décrit le travail effectué ou une information utile.
+Le texte reste facultatif, exact et limité à 500 points de code Unicode. Il ne
+remplace ni les observations GPS ni la classification canonique du serveur.
+La note unique, son enregistrement explicite et la sortie atomique restent inchangés.
+
+Validation : **355 tests ciblés réussis** : checkpoints propres, redémarrages après
+entrée/sortie et note, absence de renvoi, concurrence, échec/altération, perte
+d’autorisation, reprise protégée et parcours normal note/sortie. Les simulations
+ne constituent pas une recette native du nouvel APK. Le téléphone connecté conserve
+l’APK M3.4 attendu et exactement la même autorisation signée; aucune donnée n’est
+effacée et aucune mise à jour n’est installée automatiquement.
+
+Analyseur Flutter : aucune anomalie. Build Android debug normal réussi hors ligne.
+APK ARM32 pour le Redmi du développeur :
+`C:\Projects\chantipoint\build\m37\ChantiPoint-developer-debug.apk`.
+SHA-256 : `c64464d96b1be1d84b0d1306db90cb9a2797e3f0eb9d5d5c9cd295657b281f51`.
+Signature vérifiée identique à l’APK installé M3.4; paquet
+`com.example.chantipoint`, version 1 / 1.0.0 et configuration publique hébergée
+originale conservés. Le kernel contient la nouvelle initialisation et la composition
+normale, sans contrôleur d’activation. Cet APK ne contient pas de moteur ARM64;
+ce n’est pas une nouvelle distribution Samsung universelle.
+
+Mise à jour manuelle, en utilisant l’adresse actuelle de `adb devices` :
+
+```powershell
+& "$env:LOCALAPPDATA\Android\sdk\platform-tools\adb.exe" -s <adresse-actuelle> install -r "C:\Projects\chantipoint\build\m37\ChantiPoint-developer-debug.apk"
+```
+
+Conserver l’installation et ses données si Android refuse cette mise à jour.
+Aucune désinstallation, réinitialisation ou nouvelle activation n’est nécessaire.
+Après mise à jour, ouvrir l’application, attendre la fin de la vérification, puis
+fermer et rouvrir deux fois : le checkpoint vide doit être vérifié automatiquement.
+Lors du prochain vrai pointage, vérifier le lieu facultatif, la note et la sortie,
+puis la présence du résultat dans l’administration. Ne pas créer de fixtures hébergées.
+Cette dernière recette sur le nouvel APK reste manuelle.
+
+Inventaire M3.7 :
+
+```text
+docs/android-self-test.md
+lib/src/attendance/attendance_operation_coordinator.dart
+lib/src/attendance/employee_attendance_workflow.dart
+lib/src/ui/employee_attendance_screen.dart
+test/active_session_note_integration_test.dart
+test/employee_attendance_screen_test.dart
+test/employee_receipt_consumption_test.dart
+test/employee_startup_test.dart
+```
+
+Les tranches M3.3/M3.4/M3.6 ont été conservées et poussées sur
+`origin/feature/attendance-live-integration` : `63f96ec` (administration) et
+`8d55025` (parcours employé). Aucun APK, build Web, cache ou fichier privé n’entre
+dans ces commits. Aucun changement de backend, compte, rôle, gate ou époque.
+
+## Historique M3.3 / M3.4
 
 M3.4 : le développeur a confirmé un cycle réel avec session, note et observations
 GPS visibles sur Pages. L'APK préparé ci-dessous simplifie ce parcours; cette

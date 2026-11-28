@@ -135,6 +135,7 @@ void main() {
   ) async {
     await mount(tester, f);
     expect(find.text('Mon pointage'), findsOneWidget);
+    expect(find.text('Lieu de travail (facultatif)'), findsOneWidget);
     expect(find.text('Aucune session active.'), findsOneWidget);
     expect(find.byType(DropdownButton<CheckoutNoteAction>), findsNothing);
     expect(find.text('Enregistrer la note'), findsNothing);
@@ -152,6 +153,8 @@ void main() {
       '  Chantier fictif  ',
     );
     expect(find.text('Terminer la vérification'), findsNothing);
+    expect(f.workflow.state.session!.locationContext, 'factory');
+    expect(f.location.calls, 1);
   });
 
   for (final entry in {
