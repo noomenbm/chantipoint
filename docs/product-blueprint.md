@@ -41,6 +41,12 @@ créé par l'application. Octobre 2026 a été accepté dans Chrome : **3 sessio
 restent identifiables et ne sont pas modifiées pour la démonstration.
 Voir [validation, limites et déploiement statique](admin-dashboard.md).
 
+Recette manuelle confirmée par le développeur le 27 novembre 2026 : connexion,
+navigation, données octobre/novembre, export et déconnexion réussis sur le build
+release statique local; classeur corrigé ouvert dans Excel 2016 sans réparation,
+avec en-têtes visibles. La démonstration administrateur est acceptée localement;
+la publication HTTPS reste une étape distincte non exécutée.
+
 ## Différé après la démonstration
 
 - Intégration de l'onboarding : le questionnaire Microsoft Forms de JMService

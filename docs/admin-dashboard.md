@@ -201,11 +201,14 @@ Répéter brièvement sur l'URL HTTPS après publication autorisée.
   CanvasKit WASM et manifeste de polices, avec types de contenu appropriés.
 - Chrome hébergé précédemment accepté : octobre **3 / 23 / 1**, novembre vide.
   Les classeurs corrigés passent le validateur Office2016 (voir ci-dessous).
-  Aucun navigateur automatisable disponible pour une nouvelle session release :
-  **recette interactive release et ouverture réelle Excel 2016 encore à confirmer**.
-  Les tests de widgets ne remplacent pas cette recette.
-- Aucun obstacle technique identifié à l'hébergement statique; choix de l'URL,
-  recette manuelle finale et autorisation de publier restent à obtenir. Aucun
+  Le développeur confirme le 27 novembre 2026 que **toute la recette release sur
+  http://localhost:7360/ réussit** : connexion, navigation Employés/Présences,
+  octobre **3 / 23 / 1**, novembre vide, téléchargement Excel et déconnexion.
+  Il confirme aussi l'ouverture du classeur corrigé dans **Excel 2016 sans
+  réparation, avec les en-têtes visibles**. Ce sont des confirmations manuelles,
+  distinctes des tests automatisés et du validateur OOXML.
+- Aucun obstacle technique identifié à l'hébergement statique; choix de l'URL
+  et autorisation de publier restent à obtenir. Aucun
   déploiement, push, ressource payante, changement DNS ou configuration Auth.
 
 Limites M3.1 : liste employés en lecture seule, aucune correction de pointage,
@@ -260,7 +263,8 @@ constitue pas une validation de compatibilité Excel.
 Pour régénérer : redémarrer Flutter avec `R` majuscule, sélectionner octobre 2026
 et **Exporter Excel**. Vérifier dans Excel 2016 l'absence de réparation, les titres
 noirs visibles et les deux feuilles françaises. L'ouverture finale dans Excel
-2016 reste à effectuer par le développeur; le validateur ne remplace pas ce test.
+2016 a été confirmée par le développeur le 27 novembre 2026 : aucune réparation
+et en-têtes visibles. Le validateur ne remplace pas ce test manuel.
 Les valeurs de notes de développement sont conservées; leur remplacement relève
 d'une étape distincte autorisée ultérieurement.
 
