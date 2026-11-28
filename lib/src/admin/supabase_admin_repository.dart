@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../attendance/attendance_models.dart' show WorkSession;
@@ -6,6 +7,18 @@ import '../auth/auth_session_evidence.dart';
 import '../auth/authorized_user.dart';
 import 'admin_models.dart';
 import 'admin_repository.dart';
+
+/// Fixed internal labels only: never retain identifiers or response values.
+final class _AdminValidationFailure implements Exception {
+  const _AdminValidationFailure(
+    this.reason, {
+    required this.point,
+    this.page,
+    this.row,
+  });
+  final String reason, point;
+  final int? page, row;
+}
 
 /// Browser-safe SELECTs only. Existing company-admin RLS remains authoritative.
 final class SupabaseAdminRepository implements AdminRepository {
@@ -35,11 +48,40 @@ final class SupabaseAdminRepository implements AdminRepository {
             session.expiresAt! * 1000 > DateTime.now().millisecondsSinceEpoch);
   }
 
-  void _check() {
-    if (!isCurrent ||
-        !_uuid.hasMatch(user.companyId) ||
-        !_uuid.hasMatch(user.profileId)) {
-      throw const AdminFailure();
+  void _check({String point = 'scope', int? page}) {
+    if (!isCurrent) {
+      // Explain the failed guard without changing its authorization decision.
+      final session = client.auth.currentSession;
+      final String reason;
+      if (!_isCurrent()) {
+        reason = 'scope.changed';
+      } else if (_session == null) {
+        reason = 'session.not_captured';
+      } else if (session == null) {
+        reason = 'session.missing';
+      } else if (!user.roles.contains(AuthorizedRole.administrator)) {
+        reason = 'administrator.missing';
+      } else if (!_session.sameSession(AuthSessionEvidence(session)) &&
+          !_session.sameLogin(AuthSessionEvidence(session))) {
+        reason = 'session.login_changed';
+      } else {
+        reason = 'session.expired';
+      }
+      throw _AdminValidationFailure(reason, point: point, page: page);
+    }
+    if (!_uuid.hasMatch(user.companyId)) {
+      throw _AdminValidationFailure(
+        'scope.company_id_invalid',
+        point: point,
+        page: page,
+      );
+    }
+    if (!_uuid.hasMatch(user.profileId)) {
+      throw _AdminValidationFailure(
+        'scope.profile_id_invalid',
+        point: point,
+        page: page,
+      );
     }
   }
 
@@ -95,18 +137,30 @@ final class SupabaseAdminRepository implements AdminRepository {
   ) async {
     final all = <Map<String, dynamic>>[];
     String? after;
+    var pageNumber = 0;
     while (true) {
-      _check();
+      pageNumber++;
+      _check(point: 'pages.before_fetch', page: pageNumber);
       final page = await fetch(after);
-      _check();
+      _check(point: 'pages.after_fetch', page: pageNumber);
       if (page.isEmpty) return all;
+      var rowNumber = 0;
       for (final row in page) {
+        rowNumber++;
         final id = row['id'];
-        if (row['company_id'] != user.companyId ||
-            id is! String ||
-            !_uuid.hasMatch(id) ||
-            (after != null && id.compareTo(after) <= 0)) {
-          throw const AdminFailure();
+        Never reject(String reason) => throw _AdminValidationFailure(
+          reason,
+          point: 'pages.response',
+          page: pageNumber,
+          row: rowNumber,
+        );
+        if (row['company_id'] != user.companyId) {
+          reject('pages.company_mismatch');
+        }
+        if (id is! String) reject('pages.id_not_string');
+        if (!_uuid.hasMatch(id)) reject('pages.id_invalid');
+        if (after != null && id.compareTo(after) <= 0) {
+          reject('pages.id_not_increasing');
         }
         after = id;
         all.add(row);
@@ -116,8 +170,10 @@ final class SupabaseAdminRepository implements AdminRepository {
 
   @override
   Future<AdminSnapshot> loadMonth(AdminMonth month) async {
+    var stage = 'authorize.initial';
     try {
       final company = await _authorize();
+      stage = 'employees.request';
       final profiles = await _pages((after) async {
         var q = client
             .from('user_profiles')
@@ -129,8 +185,9 @@ final class SupabaseAdminRepository implements AdminRepository {
             .eq('company_id', user.companyId)
             .eq('employee_roles.role', 'employee');
         if (after != null) q = q.gt('id', after);
-        return await q.order('id').limit(pageSize);
+        return await q.order('id', ascending: true).limit(pageSize);
       });
+      stage = 'employees.response';
       final employees = <AdminEmployee>[];
       for (final p in profiles) {
         final roles = p['employee_roles'];
@@ -166,6 +223,7 @@ final class SupabaseAdminRepository implements AdminRepository {
           ),
         );
       }
+      stage = 'sessions.request';
       final rows = await _pages((after) async {
         var q = client
             .from('work_sessions')
@@ -180,8 +238,9 @@ final class SupabaseAdminRepository implements AdminRepository {
               'ended_at.gt.${month.fromUtc.toIso8601String()},ended_at.is.null',
             );
         if (after != null) q = q.gt('id', after);
-        return await q.order('id').limit(pageSize);
+        return await q.order('id', ascending: true).limit(pageSize);
       });
+      stage = 'sessions.response';
       final employeeIds = employees.map((e) => e.id).toSet();
       final sessions =
           rows.map((row) {
@@ -202,6 +261,7 @@ final class SupabaseAdminRepository implements AdminRepository {
           }).toList()..sort(
             (a, b) => b.session.startedAt.compareTo(a.session.startedAt),
           );
+      stage = 'authorize.recheck';
       await _authorize();
       employees.sort((a, b) => a.name.compareTo(b.name));
       return AdminSnapshot(
@@ -209,7 +269,25 @@ final class SupabaseAdminRepository implements AdminRepository {
         employees: employees,
         sessions: sessions,
       );
-    } catch (_) {
+    } catch (error) {
+      if (kDebugMode) {
+        // Provider messages/details can contain identifiers or row contents.
+        // Emit only a fixed stage, exception type and validated technical code.
+        final code =
+            error is PostgrestException &&
+                RegExp(r'^(?:PGRST\d{3}|[0-9A-Z]{5})$')
+                    .hasMatch(error.code ?? '')
+            ? ' code=${error.code}'
+            : '';
+        final validation = error is _AdminValidationFailure
+            ? ' reason=${error.reason} point=${error.point}'
+                  '${error.page == null ? '' : ' page=${error.page}'}'
+                  '${error.row == null ? '' : ' row=${error.row}'}'
+            : '';
+        debugPrint(
+          'Admin loadMonth stage=$stage error=${error.runtimeType}$code$validation',
+        );
+      }
       throw const AdminFailure(); // No provider messages or row data in errors.
     }
   }
@@ -247,7 +325,7 @@ final class SupabaseAdminRepository implements AdminRepository {
             .eq('employee_profile_id', session.employeeId)
             .eq('work_session_id', session.session.id);
         if (after != null) q = q.gt('id', after);
-        return await q.order('id').limit(pageSize);
+        return await q.order('id', ascending: true).limit(pageSize);
       });
       final locations = rows.map((r) {
         if (r['employee_profile_id'] != session.employeeId ||

@@ -109,8 +109,10 @@ class AdminHttpFixture {
         requests.add(request);
         final response = handler != null ? handler!(request) : respond(request);
         return http.Response.bytes(
-          response.bodyBytes, response.statusCode,
-          headers: response.headers, request: request,
+          response.bodyBytes,
+          response.statusCode,
+          headers: response.headers,
+          request: request,
         );
       }),
       authOptions: const AuthClientOptions(autoRefreshToken: false),
@@ -146,14 +148,19 @@ class AdminHttpFixture {
         ? sessions
         : locations;
     final after = q['id']?.substring(3);
-    return json(
-      rows
-          .where(
-            (r) => after == null || (r['id'] as String).compareTo(after) > 0,
-          )
-          .take(serverPageCap)
-          .toList(),
-    );
+    final page = rows
+        .where((r) => after == null || (r['id'] as String).compareTo(after) > 0)
+        .toList();
+    // Honor the generated REST order instead of masking an SDK default with
+    // fixture insertion order. Malformed IDs remain available to guard tests.
+    if (page.every((row) => row['id'] is String)) {
+      final descending = q['order']?.startsWith('id.desc') ?? false;
+      page.sort((a, b) {
+        final comparison = (a['id'] as String).compareTo(b['id'] as String);
+        return descending ? -comparison : comparison;
+      });
+    }
+    return json(page.take(serverPageCap).toList());
   }
 
   static http.Response json(Object data, [int status = 200]) => http.Response(
