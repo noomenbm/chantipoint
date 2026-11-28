@@ -14,7 +14,7 @@
 - Hébergement cible : site statique, de préférence Cloudflare Pages Free, avec
   lien depuis `jmservice.ca`. Pas d’intégration WordPress à ce stade.
 
-## M3.1 — première tranche administrateur
+## Démonstration MVP administrateur — implémentée (M3.2c)
 
 Interface française responsive : connexion courriel/mot de passe, restauration
 de session, déconnexion, présences par mois/année et employé, récapitulatifs,
@@ -29,28 +29,43 @@ chaque chargement. Aucun changement de schéma, de droits employés ou de RPC.
 Les durées terminées sont réparties selon leur intersection avec le mois civil
 montréalais, y compris les nuits, changements d’heure et passages de mois. Les
 sessions incomplètes et annulées sont présentées séparément et exclues des heures.
-Les calculs conservent les microsecondes; l’affichage tronque à la minute.
+Les calculs conservent les microsecondes; le tableau affiche des minutes tronquées.
 Ce sont des **durées de présence**, pas des montants de paie approuvés.
 
-L’interface utilise les données autorisées du serveur; les données fictives sont
-réservées aux tests. Un compte administrateur provisionné par un opérateur reste
-nécessaire à la recette avec les données hébergées. Aucun rôle n’est créé par M3.1.
-Voir [lancement et recette](admin-dashboard.md).
+L'export Excel mensuel respecte le filtre employé et réutilise ces calculs :
+récapitulatif et détail en français, dates et durées numériques h:mm:ss, notes
+traitées comme texte. La correction de styles pour Excel 2016 est implémentée.
+Le premier compte développeur administrateur est provisionné; aucun rôle n'est
+créé par l'application. Octobre 2026 a été accepté dans Chrome : **3 sessions,
+23 minutes, 1 à examiner**; novembre est vide. Les données de développement
+restent identifiables et ne sont pas modifiées pour la démonstration.
+Voir [validation, limites et déploiement statique](admin-dashboard.md).
 
-## Prochaines tranches
+## Différé après la démonstration
 
-1. Provisionnement administrateur explicitement approuvé et recette du premier
-   accès réel; export Excel `.xlsx` utilisant les mêmes règles de calcul.
-2. Invitations et gestion des comptes, puis corrections auditées et examen des
-   anomalies par l’administrateur.
-3. **Exigence V1 : détection du départ d’un chantier extérieur, notification et
-   examen administrateur.** Intégrer et éprouver le monitoring Android en conditions
-   réelles; la disponibilité de champs serveur ou d’un ancien prototype ne vaut
-   pas intégration. Les règles de fermeture automatique doivent être décidées
-   explicitement et distinctement de la détection et de la notification.
-4. Qualification finale : récupération après interruption (dont la réservation
-   de sortie orpheline connue), sécurité/confidentialité, appareils Android réels,
-   fiabilité du monitoring, signature de diffusion et déploiement statique approuvé.
+- Intégration de l'onboarding : le questionnaire Microsoft Forms de JMService
+  reste externe et distinct des comptes ChantiPoint. Aucun formulaire de
+  remplacement; un lien pourra être ajouté une fois son URL fournie.
+- Invitations et gestion des comptes : provisionnement Supabase assisté par un
+  opérateur autorisé pendant le pilote, sans interface CRUD ni API privilégiée.
+- Corrections de présence et actions d'approbation/examen : lecture seule pour
+  le MVP; les états existants sont affichés sans action de validation.
+- Durcissement du déploiement de production. La préparation Pages Free est
+  locale; aucune publication, modification DNS, IONOS ou WordPress.
+
+## Encore requis avant la V1 opérationnelle complète
+
+1. Terminer les fonctions Android employé restantes et la récupération après
+   interruption, notamment la réservation de sortie orpheline connue.
+2. Intégrer et éprouver la détection du départ d'un chantier extérieur,
+   les notifications et le monitoring en conditions réelles. Les champs serveur
+   et prototypes ne prouvent pas cette intégration; toute fermeture automatique
+   reste une décision explicite distincte, jamais une conséquence d'une panne GPS.
+3. Tester le parcours intégré employé → serveur → administrateur → export sur
+   appareils réels, avec interruptions et changements de permissions.
+4. Qualifier sécurité, confidentialité, fiabilité du monitoring, signature et
+   diffusion Android, puis déploiement approuvé. La démonstration administrateur
+   ne constitue pas une autorisation de surveillance réelle des employés.
 
 La priorité reste un MVP employé/administrateur fonctionnel, sans graphiques,
 analyse BI ni élargissement de périmètre.

@@ -1,4 +1,4 @@
-# Administration Web — M3.2a
+# Administration Web — MVP démo M3.2c
 
 Entrée distincte : `lib/admin_main.dart`. Le point d’entrée Android `lib/main.dart`
 et ses implémentations de pointage/localisation/journal ne sont pas modifiés.
@@ -6,6 +6,17 @@ et ses implémentations de pointage/localisation/journal ne sont pas modifiés.
 Socle M3.1/M3.1.1 accepté dans Chrome : octobre 2026, **3 sessions terminées,
 23 minutes affichées, 1 à examiner**; novembre, zéro session. Le commit local
 `9c660ee` conserve la correction de pagination UUID explicitement ascendante.
+
+Implémenté : authentification administrateur, annuaire en lecture seule, présences
+mensuelles, détails/notes/états et export Excel. M3.2a et sa correction Excel sont
+conservés par le commit local `b32ba5f`; aucun push ni déploiement.
+
+Différé : onboarding intégré, invitations/gestion de comptes, corrections et
+approbations, durcissement de production. Microsoft Forms reste externe; aucune
+URL n'est inventée. Le pilote conserve le provisionnement Supabase assisté par
+un opérateur autorisé. Les fonctions Android restantes, le monitoring de chantier,
+les tests intégrés employé/administrateur et la qualification sécurité/confidentialité
+restent nécessaires avant la V1 complète : voir [périmètre](product-blueprint.md).
 
 ## Export Excel
 
@@ -84,10 +95,10 @@ clé **publique** (publishable ou ancienne clé `anon`) :
 flutter run -d chrome -t lib/admin_main.dart --web-port=7357 --dart-define-from-file="C:\chemin-prive\admin.public-config.json"
 ```
 
-La configuration publique déjà revue pour le bêta peut aussi être utilisée :
+Sur le poste de développement, la copie limitée aux deux valeurs publiques est :
 
 ```powershell
-flutter run -d chrome -t lib/admin_main.dart --web-port=7357 --dart-define-from-file="E:\ChantiPointReviews\client-beta-jamal-20261025\private\main.private.json"
+flutter run -d chrome -t lib/admin_main.dart --web-port=7357 --dart-define-from-file="$env:TEMP\ChantiPointM31\admin.public-config.json"
 ```
 
 Se connecter avec un compte ayant un profil actif et un rôle `administrator`
@@ -104,22 +115,9 @@ ni sessions annulées. Les observations affichées proviennent du serveur;
 `raw_metadata`, événements complets et clés d’idempotence ne sont pas demandés.
 Les erreurs d’accès ou de schéma ne sont jamais transformées en liste vide.
 
-## Premier administrateur : étape opérateur distincte
-
-L’application ne crée ni utilisateur ni rôle. S’il n’existe pas d’administrateur,
-la recette hébergée attend l’autorisation explicite de l’opérateur :
-
-1. Vérifier l’identité Auth confirmée, le profil et l’entreprise JMService exacts.
-2. Pour un profil existant actif dans cette entreprise, l’action minimale est
-   **une affectation active `administrator`**, après contrôle d’absence de doublon.
-   Le rôle employé existant peut être conservé. Si aucun profil approuvé n’existe,
-   son provisionnement doit également être autorisé séparément.
-3. Répéter d’abord dans une transaction annulée, puis valider seulement après
-   approbation. Aucun mot de passe, identifiant opérateur ou secret serveur ne
-   doit entrer dans le navigateur ou les fichiers versionnés.
-4. Se connecter via l’interface, choisir un mois contenant les sessions existantes
-   (notamment octobre 2026), vérifier récapitulatif, note et localisations, puis
-   déconnexion/reconnexion. Vérifier aussi le refus d’un compte employé seul.
+Le premier administrateur développeur est déjà provisionné. L'application ne crée
+ni utilisateur ni rôle; le provisionnement de futurs comptes reste une opération
+Supabase distincte et explicitement autorisée.
 
 ## Vérifications ciblées et build
 
@@ -134,6 +132,81 @@ Le build statique produit `build/web`. Pour un aperçu sans mode développement 
 `python -m http.server 7357 --directory build/web --bind 127.0.0.1`.
 Publication et configuration de Cloudflare Pages restent une étape approuvée
 ultérieure; utiliser le même build Flutter Web, sans serveur applicatif ni WordPress.
+
+## Cloudflare Pages Free — Direct Upload préparé, non exécuté
+
+Construire avec **uniquement** les deux valeurs publiques du JSON décrit plus
+haut; ne pas utiliser une configuration opérateur ou Android complète :
+
+```powershell
+flutter build web --release --no-pub --target lib/admin_main.dart --no-web-resources-cdn --dart-define-from-file="$env:TEMP\ChantiPointM31\admin.public-config.json"
+python -m http.server 7360 --directory build/web --bind 127.0.0.1
+```
+
+La commande utilise la copie publique existante sur ce poste; ailleurs, remplacer
+le chemin par un JSON externe contenant seulement URL et clé publique. Les
+variables Cloudflare ne modifient pas un bundle déjà compilé : reconstruire si
+ces valeurs changent. Tout `dart-define` doit être considéré comme public.
+
+Après autorisation de publication :
+
+1. Dans Cloudflare, **Workers & Pages → Create application → Get started →
+   Drag and drop your files**, choisir un nom de projet Pages (sans formule payante).
+2. Téléverser uniquement `build/web`, avec `index.html` à la racine, puis
+   **Deploy site**. Ne jamais téléverser le dépôt, les configurations privées,
+   sauvegardes, requêtes/signatures d'activation ou classeurs téléchargés.
+3. Utiliser l'URL HTTPS `https://<nom-attribué>.pages.dev/`. Aucun domaine
+   personnalisé, DNS, WordPress ou IONOS n'est requis pour cette démonstration.
+   Pour une mise à jour : **Create a new deployment**, puis le nouveau `build/web`.
+
+Le dépôt n'a besoin ni de serveur, de Pages Functions, de `_worker.js`, de
+`wrangler.toml`, ni de règle `_redirects` : entrée à la racine et repli SPA Pages
+par défaut tant qu'aucun `404.html` racine n'est ajouté. Aucun cache personnalisé
+ni politique CSP supplémentaire n'est introduit dans ce jalon. Le téléversement
+glisser-déposer accepte 1 000 fichiers, chacun au plus 25 Mio; le build est contrôlé
+contre ces limites. Un projet Direct Upload ne se convertit pas ensuite en
+intégration Git. Sources : [Direct Upload](https://developers.cloudflare.com/pages/get-started/direct-upload/),
+[comportement SPA](https://developers.cloudflare.com/pages/configuration/serving-pages/).
+
+La page statique et la clé publique sont accessibles à tous; les données restent
+protégées par Supabase Auth, les contrôles de rôle et les RLS existants. Aucune clé
+service-role/secret ne doit entrer dans le bundle. Le déploiement ne demande ni
+migration, ni changement de rôle, de gate, d'époque ou de backend.
+
+**Supabase Auth** : le parcours actuel utilise `signInWithPassword` sans lien
+magique, OAuth ou redirection, puis une déconnexion existante. Aucun changement
+Site URL/Redirect URLs n'est nécessaire pour cette connexion. Lorsqu'une URL
+définitive sera choisie et qu'un parcours par courriel sera réellement activé,
+revoir Auth → URL Configuration : Site URL est le retour par défaut des courriels;
+autoriser seulement les destinations exactes nécessaires. Préserver les retours
+Android existants et éviter les jokers globaux. Aucun réglage Auth n'est modifié
+ici. Source : [Supabase Redirect URLs](https://supabase.com/docs/guides/auth/redirect-urls).
+
+**Dernière recette manuelle release** : ouvrir `http://localhost:7360/`, se
+connecter avec le compte développeur administrateur, naviguer Employés/Présences,
+ouvrir un détail, vérifier octobre **3 / 23 / 1** puis novembre vide; exporter
+les deux mois et un filtre employé, ouvrir dans Excel 2016 sans réparation ni
+titres invisibles, puis se déconnecter et vérifier le retour à la connexion.
+Répéter brièvement sur l'URL HTTPS après publication autorisée.
+
+## Vérification M3.2c — 27 novembre 2026
+
+- **55 tests administrateur ciblés réussis**, analyseur sans anomalie, nouveau
+  build Web release réussi. Aucun changement de code après le commit `b32ba5f`.
+- Bundle final : **40 fichiers**, plus gros fichier **7 284 602 octets**; limites
+  Direct Upload respectées. Inspection : configuration attendue publique seulement,
+  aucun JWT privilégié, clé privée/secret détecté ou fichier privé dans les assets.
+  Les RLS, rôles, RPC, comptes et données hébergées ne sont pas modifiés.
+- Serveur statique local : HTTP 200 pour index, bootstrap, application JavaScript,
+  CanvasKit WASM et manifeste de polices, avec types de contenu appropriés.
+- Chrome hébergé précédemment accepté : octobre **3 / 23 / 1**, novembre vide.
+  Les classeurs corrigés passent le validateur Office2016 (voir ci-dessous).
+  Aucun navigateur automatisable disponible pour une nouvelle session release :
+  **recette interactive release et ouverture réelle Excel 2016 encore à confirmer**.
+  Les tests de widgets ne remplacent pas cette recette.
+- Aucun obstacle technique identifié à l'hébergement statique; choix de l'URL,
+  recette manuelle finale et autorisation de publier restent à obtenir. Aucun
+  déploiement, push, ressource payante, changement DNS ou configuration Auth.
 
 Limites M3.1 : liste employés en lecture seule, aucune correction de pointage,
 invitation; export Excel disponible depuis M3.2a; données rafraîchies à la demande, pas de suivi en temps réel.
