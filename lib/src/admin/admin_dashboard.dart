@@ -2,7 +2,10 @@ import 'package:flutter/material.dart';
 
 import '../auth/authorized_user.dart';
 import '../time/business_time.dart';
+import 'admin_browser.dart' as browser;
+import 'admin_excel.dart';
 import 'admin_models.dart';
+import 'admin_preferences.dart';
 import 'admin_repository.dart';
 import 'admin_session_details.dart';
 
@@ -28,11 +31,15 @@ class AdminDashboard extends StatefulWidget {
     required this.repository,
     required this.onSignOut,
     this.initialMonth,
+    this.preferences,
+    this.onDownload,
   });
   final AuthorizedUser user;
   final AdminRepository repository;
   final Future<void> Function() onSignOut;
   final AdminMonth? initialMonth;
+  final AdminPreferences? preferences;
+  final void Function(AdminWorkbook)? onDownload;
   @override
   State<AdminDashboard> createState() => _AdminDashboardState();
 }
@@ -42,12 +49,17 @@ class _AdminDashboardState extends State<AdminDashboard> {
   AdminSnapshot? _snapshot;
   String? _error, _employee;
   bool _loading = true;
+  bool _exporting = false;
+  late final AdminPreferences _preferences;
   int _page = 0, _request = 0;
   AdminSession? _selected;
   @override
   void initState() {
     super.initState();
-    _month = widget.initialMonth ?? AdminMonth.now();
+    _preferences = widget.preferences ?? AdminPreferences();
+    final saved = _preferences.restore(widget.user);
+    _month = widget.initialMonth ?? saved?.month ?? AdminMonth.now();
+    _employee = saved?.employeeId;
     _load();
   }
 
@@ -68,12 +80,57 @@ class _AdminDashboardState extends State<AdminDashboard> {
         if (!data.employees.any((e) => e.id == _employee)) _employee = null;
         _loading = false;
       });
+      _remember();
     } catch (_) {
       if (!mounted || request != _request) return;
       setState(() {
         _loading = false;
         _error = const AdminFailure().message;
       });
+    }
+  }
+
+  void _remember() => _preferences.save(widget.user, _month, _employee);
+
+  Future<void> _signOut() async {
+    _preferences.clear();
+    await widget.onSignOut();
+  }
+
+  Future<void> _export() async {
+    if (_loading || _exporting || _snapshot == null) return;
+    final request = _request, month = _month, employee = _employee;
+    final repository = widget.repository;
+    setState(() => _exporting = true);
+    try {
+      // Revalidate rights and fetch every matching page at export time.
+      final data = await repository.loadMonth(month);
+      if (!mounted ||
+          request != _request ||
+          !identical(repository, widget.repository) ||
+          !repository.isCurrent) {
+        return;
+      }
+      final report = createAdminWorkbook(data, month, employeeId: employee);
+      if (!repository.isCurrent) return;
+      final download = widget.onDownload;
+      if (download != null) {
+        download(report);
+      } else {
+        browser.downloadAdminWorkbook(report.bytes, report.filename);
+      }
+    } catch (_) {
+      if (mounted && request == _request) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text(
+              'L’export n’a pas pu être créé. Vérifiez votre accès et réessayez.',
+            ),
+          ),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _exporting = false);
     }
   }
 
@@ -137,12 +194,12 @@ class _AdminDashboardState extends State<AdminDashboard> {
             ),
           IconButton(
             tooltip: 'Actualiser',
-            onPressed: _loading ? null : _load,
+            onPressed: _loading || _exporting ? null : _load,
             icon: const Icon(Icons.refresh),
           ),
           IconButton(
             tooltip: 'Se déconnecter',
-            onPressed: widget.onSignOut,
+            onPressed: _signOut,
             icon: const Icon(Icons.logout),
           ),
           const SizedBox(width: 8),
@@ -214,12 +271,15 @@ class _AdminDashboardState extends State<AdminDashboard> {
               (i) =>
                   DropdownMenuItem(value: i + 1, child: Text(adminMonths[i])),
             ),
-            onChanged: (m) {
-              if (m != null) {
-                _month = AdminMonth(_month.year, m);
-                _load();
-              }
-            },
+            onChanged: _exporting
+                ? null
+                : (m) {
+                    if (m != null) {
+                      _month = AdminMonth(_month.year, m);
+                      _remember();
+                      _load();
+                    }
+                  },
           ),
         ),
         SizedBox(
@@ -234,12 +294,15 @@ class _AdminDashboardState extends State<AdminDashboard> {
               (i) =>
                   DropdownMenuItem(value: 2000 + i, child: Text('${2000 + i}')),
             ),
-            onChanged: (y) {
-              if (y != null) {
-                _month = AdminMonth(y, _month.month);
-                _load();
-              }
-            },
+            onChanged: _exporting
+                ? null
+                : (y) {
+                    if (y != null) {
+                      _month = AdminMonth(y, _month.month);
+                      _remember();
+                      _load();
+                    }
+                  },
           ),
         ),
         SizedBox(
@@ -262,10 +325,26 @@ class _AdminDashboardState extends State<AdminDashboard> {
                   child: Text(e.name, overflow: TextOverflow.ellipsis),
                 ),
             ],
-            onChanged: _snapshot == null
+            onChanged: _snapshot == null || _exporting
                 ? null
-                : (id) => setState(() => _employee = id == '' ? null : id),
+                : (id) {
+                    setState(() => _employee = id == '' ? null : id);
+                    _remember();
+                  },
           ),
+        ),
+        FilledButton.icon(
+          onPressed: _loading || _exporting || _snapshot == null
+              ? null
+              : _export,
+          icon: _exporting
+              ? const SizedBox(
+                  width: 18,
+                  height: 18,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                )
+              : const Icon(Icons.download_outlined),
+          label: Text(_exporting ? 'Préparation…' : 'Exporter Excel'),
         ),
       ],
     ),

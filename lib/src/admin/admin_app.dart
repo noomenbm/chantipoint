@@ -8,6 +8,7 @@ import '../ui/access_check_screen.dart';
 import '../ui/login_screen.dart';
 import 'admin_dashboard.dart';
 import 'admin_repository.dart';
+import 'admin_preferences.dart';
 
 typedef AdminRepositoryBuilder = AdminRepository Function(
   AuthorizedUser user,
@@ -19,9 +20,11 @@ class AdminApp extends StatelessWidget {
     super.key,
     required this.auth,
     required this.repositoryFactory,
+    this.preferences,
   });
   final AuthController auth;
   final AdminRepositoryBuilder repositoryFactory;
+  final AdminPreferences? preferences;
 
   @override
   Widget build(BuildContext context) => MaterialApp(
@@ -40,25 +43,44 @@ class AdminApp extends StatelessWidget {
       ),
       cardTheme: const CardThemeData(elevation: 0, margin: EdgeInsets.zero),
     ),
-    home: _AdminGate(auth: auth, repositoryFactory: repositoryFactory),
+    home: _AdminGate(
+      auth: auth,
+      repositoryFactory: repositoryFactory,
+      preferences: preferences,
+    ),
   );
 }
 
 class _AdminGate extends StatefulWidget {
-  const _AdminGate({required this.auth, required this.repositoryFactory});
+  const _AdminGate({
+    required this.auth,
+    required this.repositoryFactory,
+    this.preferences,
+  });
   final AuthController auth;
   final AdminRepositoryBuilder repositoryFactory;
+  final AdminPreferences? preferences;
   @override
   State<_AdminGate> createState() => _AdminGateState();
 }
 
 class _AdminGateState extends State<_AdminGate> with WidgetsBindingObserver {
   int _revision = 0;
+  late final AdminPreferences _preferences;
   @override
   void initState() {
     super.initState();
+    _preferences = widget.preferences ?? AdminPreferences();
+    widget.auth.addListener(_clearSignedOutPreferences);
     WidgetsBinding.instance.addObserver(this);
     unawaited(widget.auth.restoreSession());
+  }
+
+  void _clearSignedOutPreferences() {
+    if (widget.auth.state.status == AuthStatus.signedOut ||
+        widget.auth.state.status == AuthStatus.signingOut) {
+      _preferences.clear();
+    }
   }
 
   @override
@@ -72,6 +94,7 @@ class _AdminGateState extends State<_AdminGate> with WidgetsBindingObserver {
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    widget.auth.removeListener(_clearSignedOutPreferences);
     widget.auth.dispose();
     super.dispose();
   }
@@ -112,6 +135,7 @@ class _AdminGateState extends State<_AdminGate> with WidgetsBindingObserver {
           return AdminDashboard(
             key: ValueKey((user.companyId, user.profileId, _revision, state)),
             user: user,
+            preferences: _preferences,
             onSignOut: widget.auth.signOut,
             repository: widget.repositoryFactory(
               user,

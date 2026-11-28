@@ -1,7 +1,72 @@
-# Administration Web — M3.1
+# Administration Web — M3.2a
 
 Entrée distincte : `lib/admin_main.dart`. Le point d’entrée Android `lib/main.dart`
 et ses implémentations de pointage/localisation/journal ne sont pas modifiés.
+
+Socle M3.1/M3.1.1 accepté dans Chrome : octobre 2026, **3 sessions terminées,
+23 minutes affichées, 1 à examiner**; novembre, zéro session. Le commit local
+`9c660ee` conserve la correction de pagination UUID explicitement ascendante.
+
+## Export Excel
+
+Dans **Présences**, choisir mois, année et employé, puis **Exporter Excel**.
+Le navigateur télécharge `ChantiPoint-presences-AAAA-MM.xlsx`. L'export relit
+toutes les pages avec les droits Supabase courants; il ne dépend pas du nombre
+de lignes visibles. Une erreur ou une session invalidée empêche le téléchargement.
+
+- **Récapitulatif** : entreprise, période, filtre, résultats par employé et TOTAL.
+- **Détail des présences** : heures de Montréal, décalages UTC, durée affectée au
+  mois, classification, chantier, note, état et examen. Aucun parcours GPS,
+  aucune coordonnée, aucun identifiant technique ni courriel dans le classeur.
+- Comptes et minutes affichées : cellules numériques entières. Durées exactes :
+  fractions de jour Excel au format `[h]:mm:ss`; les minutes affichées utilisent
+  la même troncature après totalisation que le tableau de bord. Le détail affiche
+  seulement la durée h:mm:ss, sans colonne de minutes tronquées par session.
+  L'affichage arrondit à la seconde; les valeurs numériques gardent leur précision.
+- Dates : cellules date/heure locales. Les colonnes de décalage UTC distinguent
+  les deux occurrences de l'heure répétée au changement d'heure. Le calcul reste
+  celui de `AdminMonth.contribution` et `AttendanceTotals`, en temps UTC écoulé.
+- Sessions incomplètes et annulées : identifiées et exclues des durées; les
+  compteurs séparés restent visibles. Un mois vide produit un classeur valide.
+- Tous les textes, y compris noms, descriptions et notes commençant par `=`,
+  `+`, `-` ou `@`, sont des cellules de texte explicites. Aucune formule,
+  macro, connexion externe ou promotion automatique d'un texte en formule.
+
+Bibliothèque libre : `excel` 4.0.6, licence MIT; téléchargement par Blob et
+lien navigateur, via les bindings officiels `web` 1.1.1. Aucun service payant,
+aucune clé privilégiée. Les fichiers exportés sont ensuite sous la responsabilité
+de l'administrateur qui les télécharge.
+
+## Conservation des filtres
+
+Le code ne recharge pas le document à la prise de focus. Le retour au premier
+plan revalide les droits et peut recréer le tableau; son ancienne initialisation
+remettait alors le mois courant. La sélection est maintenant restaurée avant
+la lecture. Un redémarrage de développement reste distinct d'un rechargement
+réel du document; aucune cause propre au runtime Chrome n'est présumée.
+
+`sessionStorage` conserve seulement année, mois, identifiant du filtre employé
+et empreinte de son propriétaire entreprise/profil. Aucun nom, courriel,
+pointage, mot de passe ou jeton n'est ajouté à ce stockage. La session Auth
+existante conserve son fonctionnement. Déconnexion : suppression de la sélection;
+changement de compte/entreprise : abandon de l'ancienne sélection. Le filtre
+employé est aussi revérifié contre l'annuaire autorisé après chaque lecture.
+Le stockage est limité à l'onglet et à l'origine (même URL/port); il survit au
+rechargement. S'il est interdit par le navigateur, seul un repli en mémoire est
+possible. La revalidation de sécurité au retour au premier plan reste active.
+
+## Recette manuelle M3.2a
+
+1. Redémarrer Flutter (`R` majuscule); si les nouveaux packages ne sont pas
+   reconnus, arrêter puis relancer avec la commande ci-dessous.
+2. Choisir octobre 2026 et tous les employés. Exporter et ouvrir le `.xlsx` :
+   deux feuilles, TOTAL = 3 terminées, 23 minutes affichées, 1 à examiner.
+3. Filtrer un employé et exporter : les deux feuilles doivent respecter ce filtre.
+   Choisir novembre : classeur valide, compteurs zéro, message de période vide.
+4. Choisir octobre et un employé; passer à Employés puis Présences, changer
+   d'onglet navigateur puis revenir, et recharger la page. Vérifier la sélection.
+   Se déconnecter, puis vérifier l'absence de sélection héritée lors d'une
+   nouvelle connexion ou d'un changement de compte.
 
 ## Lancer localement dans Chrome
 
@@ -60,8 +125,8 @@ la recette hébergée attend l’autorisation explicite de l’opérateur :
 
 ```powershell
 flutter analyze --no-pub
-flutter test --no-pub --concurrency=1 test/admin_configuration_test.dart test/admin_monthly_totals_test.dart test/admin_repository_test.dart test/admin_dashboard_test.dart
-flutter build web --release --target lib/admin_main.dart --dart-define-from-file="C:\chemin-prive\admin.public-config.json"
+flutter test --no-pub test/admin_excel_test.dart test/admin_preferences_test.dart test/admin_export_dashboard_test.dart test/admin_monthly_totals_test.dart test/admin_repository_test.dart test/admin_dashboard_test.dart
+flutter build web --release --no-pub --target lib/admin_main.dart --no-web-resources-cdn --dart-define-from-file="C:\chemin-prive\admin.public-config.json"
 flutter build apk --debug --target lib/main.dart --no-pub
 ```
 
@@ -71,47 +136,80 @@ Publication et configuration de Cloudflare Pages restent une étape approuvée
 ultérieure; utiliser le même build Flutter Web, sans serveur applicatif ni WordPress.
 
 Limites M3.1 : liste employés en lecture seule, aucune correction de pointage,
-invitation ou export; données rafraîchies à la demande, pas de suivi en temps réel.
+invitation; export Excel disponible depuis M3.2a; données rafraîchies à la demande, pas de suivi en temps réel.
 Pas d’accès administrateur fictif de secours dans le produit.
 
-## Validation de cette tranche — 27 novembre 2026
+## Vérification M3.2a — 27 novembre 2026
 
-- Analyseur : aucune anomalie. **26 tests ciblés réussis**, calculs, configuration,
-  requêtes REST, droits administrateur/double rôle, refus employé, isolation
-  interentreprises, pagination, changement de session et parcours responsive.
-- Build Web release administrateur et compilation Android debug du point
-  d’entrée employé vérifiés. Aucun APK n’est installé par cette validation.
-- Sur ce poste, le pont socket de `flutter test` échoue avant le chargement des
-  tests (`SocketException 10057`). Les quatre mêmes fichiers ont été compilés par
-  `flutter build bundle` dans un point d’entrée ignoré sous `.dart_tool`, puis
-  exécutés par `flutter_tester` avec `FLUTTER_TEST=true`, assertions et assets
-  activés. La sortie complète confirme `+26: All tests passed!`.
-- Les lectures anonymes réelles des profils, sessions et localisations sont
-  refusées par le serveur (`42501`). Aucun droit n’a été élargi.
-- Le contrôle du nombre d’administrateurs hébergés n’a pas abouti : transport
-  CLI indisponible et connexion PostgreSQL refusée localement (`10013`). Ne pas
-  interpréter cet échec comme une preuve qu’aucun administrateur n’existe.
-  La recette des données réelles nécessite encore une connexion administrateur
-  approuvée; ne pas présenter les tests HTTP simulés comme une telle recette.
-- Aucun navigateur automatisable n’est disponible dans cette session. Les
-  parcours responsive ont été contrôlés par les tests de widgets.
+- **53 tests ciblés réussis** : classeur, textes non exécutables, mois vide,
+  filtre employé, plus de 200 lignes, découpage mensuel, DST, pagination et
+  contrôle d'accès existants, action d'export, invalidation pendant export,
+  restauration après recréation/focus, navigation et suppression à la déconnexion.
+- `flutter analyze --no-pub` : aucune anomalie.
+- Build Web release administrateur et Android debug employé réussis. Aucun APK
+  installé; aucun fichier Android/employé modifié.
+- Trois classeurs générés par le code de production depuis les réponses REST
+  réelles conservées : octobre, novembre et filtre employé. Lecture indépendante
+  avec `openpyxl` : deux feuilles valides, types date/nombre/durée corrects,
+  octobre **3 / 23 / 1**, novembre **0 / 0 / 0**, aucune formule, macro ou liaison
+  externe. Il s'agit des réponses conservées, pas d'une nouvelle recette Auth.
+- Aucun navigateur automatisable disponible. Le clic/téléchargement réel dans
+  Chrome et la conservation après rechargement restent à confirmer par la recette
+  manuelle ci-dessus; les parcours correspondants passent en tests de widgets.
+- Aucun déploiement, push ou changement de données hébergées. Seul le socle
+  M3.1.1 vérifié est commité localement; M3.2a reste à examiner dans le worktree.
 
-Inventaire exact de M3.1 :
+## Compatibilité Excel 2016 — M3.2a.1
+
+Le téléchargement fourni pour diagnostic avait déjà été réparé et enregistré par
+Microsoft Excel : texte d'en-tête blanc, mais aucun fond. L'échantillon conservé
+avant réparation reproduit deux défauts de sérialisation de `excel` 4.0.6 :
+
+- Le fond `152D3A`, fourni sans préfixe alpha `FF`, produit une référence à un
+  remplissage absent : `fills count="3"`, deux éléments et un `fillId="2"`.
+- La police blanche en gras est écrite avec `color` avant `b`; le validateur
+  Microsoft Open XML SDK rejette cet ordre dans `xl/styles.xml`.
+
+Correction minimale : en-têtes noirs en gras, sans couleur ni fond explicites.
+Les formats numériques de dates et durées sont conservés. Le détail utilise
+désormais h:mm:ss pour éviter la confusion liée aux minutes tronquées par ligne.
+Les calculs, notes, données hébergées et filtres du tableau de bord restent inchangés.
+
+Validation ciblée : **22 tests réussis**, analyseur sans anomalie et build Web
+release réussi. Trois classeurs générés par l'exporteur corrigé depuis les réponses
+REST réelles conservées (octobre, novembre, filtre employé) passent le validateur
+**Microsoft Open XML SDK 2.20, cible Office2016 : zéro erreur**. Contrôles distincts
+des références de styles et comparaison des cellules : octobre **3 / 23 / 1**,
+novembre **0 / 0 / 0**, dates, durées précises, notes et états conservés. Le filtre
+est aussi couvert par un test avec deux employés. Un parseur générique seul ne
+constitue pas une validation de compatibilité Excel.
+
+Pour régénérer : redémarrer Flutter avec `R` majuscule, sélectionner octobre 2026
+et **Exporter Excel**. Vérifier dans Excel 2016 l'absence de réparation, les titres
+noirs visibles et les deux feuilles françaises. L'ouverture finale dans Excel
+2016 reste à effectuer par le développeur; le validateur ne remplace pas ce test.
+Les valeurs de notes de développement sont conservées; leur remplacement relève
+d'une étape distincte autorisée ultérieurement.
+
+Fichiers concernés par cette correction uniquement : `lib/src/admin/admin_excel.dart`,
+`test/admin_excel_test.dart`, `pubspec.yaml`, `pubspec.lock`, ce document. Les dépendances
+directes de test `archive` et `xml` utilisent les versions déjà présentes dans le
+verrouillage, pour contrôler le XML réellement écrit.
+
+## Inventaire exact des fichiers M3.2a
 
 ```text
-lib/admin_main.dart
-lib/src/admin/admin_app.dart
-lib/src/admin/admin_dashboard.dart
-lib/src/admin/admin_models.dart
-lib/src/admin/admin_repository.dart
-lib/src/admin/admin_session_details.dart
-lib/src/admin/supabase_admin_repository.dart
-test/admin_configuration_test.dart
-test/admin_dashboard_test.dart
-test/admin_monthly_totals_test.dart
-test/admin_repository_test.dart
-test/support/admin_fixture.dart
 docs/admin-dashboard.md
-docs/product-blueprint.md
-web/index.html
+lib/src/admin/admin_app.dart
+lib/src/admin/admin_browser.dart
+lib/src/admin/admin_browser_stub.dart
+lib/src/admin/admin_browser_web.dart
+lib/src/admin/admin_dashboard.dart
+lib/src/admin/admin_excel.dart
+lib/src/admin/admin_preferences.dart
+pubspec.lock
+pubspec.yaml
+test/admin_excel_test.dart
+test/admin_export_dashboard_test.dart
+test/admin_preferences_test.dart
 ```
