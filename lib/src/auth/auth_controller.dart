@@ -16,10 +16,15 @@ enum AuthStatus {
 }
 
 class AuthViewState {
-  const AuthViewState({required this.status, this.user, this.message});
+  const AuthViewState({
+    required this.status,
+    this.user,
+    this.message,
+    this.previousUser,
+  });
 
-  const AuthViewState.checkingSession()
-    : this(status: AuthStatus.checkingSession);
+  const AuthViewState.checkingSession({AuthorizedUser? previousUser})
+    : this(status: AuthStatus.checkingSession, previousUser: previousUser);
   const AuthViewState.signedOut({String? message})
     : this(status: AuthStatus.signedOut, message: message);
   const AuthViewState.authenticating()
@@ -30,6 +35,9 @@ class AuthViewState {
   final AuthStatus status;
   final AuthorizedUser? user;
   final String? message;
+  // Presentation continuity only, never current authorization. Opted into by
+  // the administrator's lifecycle check; account/auth events clear it.
+  final AuthorizedUser? previousUser;
 }
 
 class AuthController extends ChangeNotifier {
@@ -59,13 +67,18 @@ class AuthController extends ChangeNotifier {
   bool _signingOut = false;
   Future<void>? _validation;
 
-  Future<void> revalidateOnResume() {
+  Future<void> revalidateOnResume({bool preserveView = false}) {
     if (_disposed || _signingOut) return Future.value();
+    final previousUser = preserveView
+        ? (_state.status == AuthStatus.authenticated
+              ? _state.user
+              : _state.previousUser)
+        : null;
     // A lookup started before backgrounding may contain pre-revocation data.
     // Resume must supersede it, including a pending post-login lookup.
     ++_operation;
     _validation = null;
-    _setState(const AuthViewState.checkingSession());
+    _setState(AuthViewState.checkingSession(previousUser: previousUser));
     return restoreSession();
   }
 
@@ -79,7 +92,7 @@ class AuthController extends ChangeNotifier {
     if (_validation != null) return _validation!;
 
     final operation = ++_operation;
-    _setState(const AuthViewState.checkingSession());
+    _setState(AuthViewState.checkingSession(previousUser: _state.previousUser));
     late final Future<void> validation;
     validation = _restoreSession(operation).whenComplete(() {
       if (identical(_validation, validation)) _validation = null;

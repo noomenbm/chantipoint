@@ -7,6 +7,8 @@ import 'package:chantipoint/src/admin/admin_models.dart';
 import 'package:chantipoint/src/admin/admin_preferences.dart';
 import 'package:chantipoint/src/attendance/attendance_models.dart';
 import 'package:chantipoint/src/auth/auth_controller.dart';
+import 'package:chantipoint/src/auth/auth_failure.dart';
+import 'package:chantipoint/src/auth/authorized_user.dart';
 import 'package:excel/excel.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -191,7 +193,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Octobre'), findsOneWidget);
       expect(prefs.restore(adminUser)!.employeeId, staffProfile);
-      expect(data.loads, 2);
+      expect(data.loads, 1);
       await tester.tap(find.text('Employés').first);
       await tester.pumpAndSettle();
       await tester.tap(find.text('Présences').first);
@@ -202,6 +204,172 @@ void main() {
       expect(stored, isNull);
     },
   );
+  testWidgets(
+    'resume retains an inert cached detail view and uses fresh scope',
+    (tester) async {
+      await size(tester);
+      final authRepository = FakeAuthRepository(restoredUser: adminUser);
+      final repositories = <FakeAdminRepository>[];
+      final contents = october(FakeAdminRepository());
+      await tester.pumpWidget(
+        AdminApp(
+          auth: AuthController(authRepository),
+          preferences: prefs,
+          repositoryFactory: (user, guard) {
+            final repository = FakeAdminRepository()
+              ..guard = guard
+              ..snapshot = contents;
+            repositories.add(repository);
+            return repository;
+          },
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('Voir'));
+      await tester.tap(find.text('Voir'));
+      await tester.pumpAndSettle();
+      final dashboard = tester.state(find.byType(AdminDashboard));
+      final pending = Completer<AuthorizedUser?>();
+      authRepository.onRestore = () => pending.future;
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await tester.pump();
+      expect(repositories.first.isCurrent, isFalse);
+      expect(find.text('Détails de la session'), findsOneWidget);
+      expect(find.byType(LinearProgressIndicator), findsOneWidget);
+      pending.complete(adminUser);
+      await tester.pumpAndSettle();
+      expect(authRepository.restoreCount, 2);
+      expect(repositories, hasLength(2));
+      expect(repositories.last.isCurrent, isTrue);
+      expect(repositories.map((r) => r.loads).reduce((a, b) => a + b), 1);
+      expect(
+        identical(tester.state(find.byType(AdminDashboard)), dashboard),
+        isTrue,
+      );
+      expect(find.text('Détails de la session'), findsOneWidget);
+      await tester.tap(find.text('Retour aux présences'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Actualiser'));
+      await tester.pumpAndSettle();
+      expect(repositories.last.loads, 1);
+    },
+  );
+  testWidgets('failed resume removes cached administrator data', (
+    tester,
+  ) async {
+    await size(tester);
+    final authRepository = FakeAuthRepository(restoredUser: adminUser);
+    await tester.pumpWidget(
+      AdminApp(
+        auth: AuthController(authRepository),
+        repositoryFactory: (user, guard) =>
+            FakeAdminRepository()..guard = guard,
+      ),
+    );
+    await tester.pumpAndSettle();
+    authRepository.restoreFailure = const AuthFailure(AuthFailureKind.network);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.pumpAndSettle();
+    expect(find.byType(AdminDashboard, skipOffstage: false), findsNothing);
+    expect(find.text('Alice Exemple'), findsNothing);
+  });
+  testWidgets('revoked administrator and company switch discard cached view', (
+    tester,
+  ) async {
+    await size(tester);
+    final authRepository = FakeAuthRepository(restoredUser: adminUser);
+    final controller = AuthController(authRepository);
+    final scopes = <String>[];
+    await tester.pumpWidget(
+      AdminApp(
+        auth: controller,
+        repositoryFactory: (user, guard) {
+          scopes.add(user.companyId);
+          return FakeAdminRepository()..guard = guard;
+        },
+      ),
+    );
+    await tester.pumpAndSettle();
+    final previous = tester.state(find.byType(AdminDashboard));
+    authRepository.restoredUser = const AuthorizedUser(
+      profileId: staffProfile,
+      companyId: otherAdminCompany,
+      displayName: 'Autre administrateur',
+      email: 'other@example.test',
+      roles: {AuthorizedRole.administrator},
+    );
+    await controller.revalidateOnResume();
+    await tester.pumpAndSettle();
+    expect(scopes, [adminCompany, otherAdminCompany]);
+    expect(
+      identical(previous, tester.state(find.byType(AdminDashboard))),
+      isFalse,
+    );
+    authRepository.restoredUser = employeeOnlyUser;
+    await controller.revalidateOnResume();
+    await tester.pumpAndSettle();
+    expect(find.byType(AdminDashboard, skipOffstage: false), findsNothing);
+    expect(scopes, hasLength(2));
+  });
+  testWidgets('resume supersedes a pending read from the old authorization', (
+    tester,
+  ) async {
+    await size(tester);
+    final authRepository = FakeAuthRepository(restoredUser: adminUser);
+    final pending = Completer<AdminSnapshot>();
+    final repositories = <FakeAdminRepository>[];
+    await tester.pumpWidget(
+      AdminApp(
+        auth: AuthController(authRepository),
+        repositoryFactory: (user, guard) {
+          final repository = FakeAdminRepository()..guard = guard;
+          if (repositories.isEmpty) repository.handler = (_) => pending.future;
+          repositories.add(repository);
+          return repository;
+        },
+      ),
+    );
+    await tester.pump();
+    await tester.pump();
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.pumpAndSettle();
+    expect(repositories, hasLength(2));
+    expect(repositories.last.loads, 1);
+    pending.complete(october(FakeAdminRepository()));
+    await tester.pumpAndSettle();
+    expect(find.text('Aucune session pour cette période.'), findsOneWidget);
+    expect(find.text('Voir'), findsNothing);
+  });
+  testWidgets('a denial between frames invalidates the previous mounted view', (
+    tester,
+  ) async {
+    await size(tester);
+    final authRepository = FakeAuthRepository(restoredUser: adminUser);
+    final controller = AuthController(authRepository);
+    await tester.pumpWidget(
+      AdminApp(
+        auth: controller,
+        repositoryFactory: (user, guard) =>
+            FakeAdminRepository()..guard = guard,
+      ),
+    );
+    await tester.pumpAndSettle();
+    final previous = tester.state(find.byType(AdminDashboard));
+    authRepository.restoredUser = employeeOnlyUser;
+    await controller.revalidateOnResume();
+    // Restore access before a rendered frame: the denied scope still must be
+    // discarded, rather than reviving its old data under the same widget key.
+    authRepository.restoredUser = adminUser;
+    await controller.revalidateOnResume();
+    await tester.pumpAndSettle();
+    expect(
+      identical(previous, tester.state(find.byType(AdminDashboard))),
+      isFalse,
+    );
+  });
   testWidgets(
     'restored employee missing from the authorized directory is cleared',
     (tester) async {

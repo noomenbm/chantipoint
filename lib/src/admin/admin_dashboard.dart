@@ -63,8 +63,18 @@ class _AdminDashboardState extends State<AdminDashboard> {
     _load();
   }
 
+  @override
+  void didUpdateWidget(covariant AdminDashboard oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!identical(oldWidget.repository, widget.repository)) {
+      ++_request; // Old authorization may never publish a pending result.
+      if (_snapshot == null) _load();
+    }
+  }
+
   Future<void> _load() async {
     final request = ++_request;
+    final repository = widget.repository;
     setState(() {
       _loading = true;
       _snapshot = null;
@@ -72,9 +82,9 @@ class _AdminDashboardState extends State<AdminDashboard> {
       _selected = null;
     });
     try {
-      final data = await widget.repository.loadMonth(_month);
+      final data = await repository.loadMonth(_month);
       if (!mounted || request != _request) return;
-      if (!widget.repository.isCurrent) throw const AdminFailure();
+      if (!repository.isCurrent) throw const AdminFailure();
       setState(() {
         _snapshot = data;
         if (!data.employees.any((e) => e.id == _employee)) _employee = null;
@@ -137,49 +147,51 @@ class _AdminDashboardState extends State<AdminDashboard> {
   @override
   Widget build(BuildContext context) {
     final wide = MediaQuery.sizeOf(context).width >= 960;
-    final body = SingleChildScrollView(
-      padding: EdgeInsets.all(wide ? 32 : 16),
-      child: Align(
-        alignment: Alignment.topLeft,
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 1400),
-          child: _selected != null && _snapshot != null
-              ? AdminSessionDetails(
-                  key: ValueKey(_selected!.session.id),
-                  employee: _snapshot!.employees.firstWhere(
-                    (e) => e.id == _selected!.employeeId,
-                  ),
-                  session: _selected!,
-                  month: _month,
-                  repository: widget.repository,
-                  onBack: () => setState(() => _selected = null),
-                )
-              : Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      _page == 0 ? 'Présences' : 'Employés',
-                      style: Theme.of(context).textTheme.headlineMedium,
+    final body = SelectionArea(
+      child: SingleChildScrollView(
+        padding: EdgeInsets.all(wide ? 32 : 16),
+        child: Align(
+          alignment: Alignment.topLeft,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 1400),
+            child: _selected != null && _snapshot != null
+                ? AdminSessionDetails(
+                    key: ValueKey(_selected!.session.id),
+                    employee: _snapshot!.employees.firstWhere(
+                      (e) => e.id == _selected!.employeeId,
                     ),
-                    const SizedBox(height: 6),
-                    Text(
-                      _snapshot?.companyName ??
-                          'Administration de votre entreprise',
-                    ),
-                    const SizedBox(height: 24),
-                    if (_page == 0) _filters(),
-                    if (_loading)
-                      const Padding(
-                        padding: EdgeInsets.all(48),
-                        child: Center(child: CircularProgressIndicator()),
-                      )
-                    else if (_error != null)
-                      AdminMessage(message: _error!, onRetry: _load)
-                    else if (_snapshot != null) ...[
-                      if (_page == 0) ..._attendance() else ..._employees(),
+                    session: _selected!,
+                    month: _month,
+                    repository: widget.repository,
+                    onBack: () => setState(() => _selected = null),
+                  )
+                : Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        _page == 0 ? 'Présences' : 'Employés',
+                        style: Theme.of(context).textTheme.headlineMedium,
+                      ),
+                      const SizedBox(height: 6),
+                      Text(
+                        _snapshot?.companyName ??
+                            'Administration de votre entreprise',
+                      ),
+                      const SizedBox(height: 24),
+                      if (_page == 0) _filters(),
+                      if (_loading)
+                        const Padding(
+                          padding: EdgeInsets.all(48),
+                          child: Center(child: CircularProgressIndicator()),
+                        )
+                      else if (_error != null)
+                        AdminMessage(message: _error!, onRetry: _load)
+                      else if (_snapshot != null) ...[
+                        if (_page == 0) ..._attendance() else ..._employees(),
+                      ],
                     ],
-                  ],
-                ),
+                  ),
+          ),
         ),
       ),
     );

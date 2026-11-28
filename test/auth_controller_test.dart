@@ -11,6 +11,45 @@ import 'support/test_users.dart';
 
 void main() {
   test(
+    'opt-in lifecycle continuity never grants current authorization',
+    () async {
+      final repository = FakeAuthRepository(restoredUser: testAdministrator);
+      final controller = _controller(repository);
+      await controller.restoreSession();
+      final pending = Completer<AuthorizedUser?>();
+      repository.onRestore = () => pending.future;
+      final validation = controller.revalidateOnResume(preserveView: true);
+      expect(controller.state.status, AuthStatus.checkingSession);
+      expect(controller.state.user, isNull);
+      expect(controller.state.previousUser, testAdministrator);
+      // Identity events must conceal cached presentation even mid-resume.
+      repository.events.add(AuthSessionEvent.signedIn);
+      expect(controller.state.previousUser, isNull);
+      repository.terminate();
+      pending.complete(testAdministrator);
+      await validation;
+      expect(controller.state.status, AuthStatus.signedOut);
+      expect(controller.state.user, isNull);
+      expect(controller.state.previousUser, isNull);
+    },
+  );
+
+  test('default employee resume still conceals the previous user', () async {
+    final repository = FakeAuthRepository(restoredUser: testEmployee);
+    final controller = _controller(repository);
+    await controller.restoreSession();
+    final pending = Completer<AuthorizedUser?>();
+    repository.onRestore = () => pending.future;
+    final validation = controller.revalidateOnResume();
+    expect(controller.state.status, AuthStatus.checkingSession);
+    expect(controller.state.user, isNull);
+    expect(controller.state.previousUser, isNull);
+    pending.complete(testEmployee);
+    await validation;
+    expect(controller.state.user, testEmployee);
+  });
+
+  test(
     'a terminated SDK session is checked before its event is delivered',
     () async {
       final repository = FakeAuthRepository();

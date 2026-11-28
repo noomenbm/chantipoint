@@ -1,4 +1,4 @@
-# Administration Web — MVP démo M3.2c
+# Administration Web — MVP démo
 
 Entrée distincte : `lib/admin_main.dart`. Le point d’entrée Android `lib/main.dart`
 et ses implémentations de pointage/localisation/journal ne sont pas modifiés.
@@ -17,6 +17,88 @@ URL n'est inventée. Le pilote conserve le provisionnement Supabase assisté par
 un opérateur autorisé. Les fonctions Android restantes, le monitoring de chantier,
 les tests intégrés employé/administrateur et la qualification sécurité/confidentialité
 restent nécessaires avant la V1 complète : voir [périmètre](product-blueprint.md).
+
+## M3.6 — retour d’onglet et sélection du texte
+
+Le remplacement visuel restant est reproduit par le cycle Flutter : chaque
+`resumed` appelle `revalidateOnResume()`, puis `checkingSession` masquait encore
+le tableau conservé par M3.3 derrière un écran de chargement complet. Aucun appel
+de rechargement du document n’est ajouté; aucun abandon d’onglet Chrome n’a été
+constaté par une recette automatisée.
+
+Le retour d’onglet conserve désormais la vue en cache avec une fine barre de
+vérification. Pendant cette vérification, pointeur, focus et sélection sont
+bloqués et l’ancien repository est immédiatement invalide. Ce cache ne constitue
+pas une autorisation : `state.user` reste absent jusqu’à la nouvelle validation.
+Les événements Auth de connexion/changement d’identité masquent le cache; échec,
+révocation ou déconnexion le retirent. Un changement de profil, entreprise ou
+rôles invalide aussi la vue entre deux frames. Les réponses et exports de l’ancien
+accès sont rejetés. Les données déjà chargées ne sont pas relues à chaque retour;
+les lectures interrompues peuvent reprendre sous le nouvel accès.
+
+La continuité est une option de l’administrateur uniquement; le comportement
+Android par défaut et les rafraîchissements Supabase restent inchangés.
+`SelectionArea` rend le contenu du tableau sélectionnable; les `SelectableText`
+existants conservent la sélection des notes, détails et coordonnées. Aucun moteur
+HTML alternatif ni adaptation d’extension de capture n’est introduit.
+
+Fichiers M3.6 : `lib/src/admin/admin_app.dart`,
+`lib/src/admin/admin_dashboard.dart`, `lib/src/auth/auth_controller.dart`,
+`test/admin_export_dashboard_test.dart`, `test/admin_web_ux_test.dart`,
+`test/auth_controller_test.dart`, ce document. Les changements M3.3/M3.4 en
+attente sont conservés.
+
+Validation : **110 tests ciblés réussis**, dont cinq tests UX couvrant retours
+répétés, défilement/détail/filtres, événements Auth, changement d’entreprise entre
+frames et copie réelle vers le presse-papiers en test de widgets. Analyseur Flutter
+complet et dernière analyse des fichiers modifiés : aucune anomalie. Les tests
+existants de repository, autorisation, export Excel et liens GPS passent.
+Build Web release réussi; 40 fichiers, ressources Flutter locales et configuration
+publique attendue vérifiées, aucun fichier privé ou secret privilégié détecté.
+La recette Chrome reste manuelle; aucun déploiement n’a été exécuté.
+
+Recette Chrome après mise à jour : choisir un mois et un employé, ouvrir un détail,
+défiler, puis changer d’onglet et revenir plusieurs fois. La même vue et le même
+défilement doivent rester en place, sans nouvelles lectures de présences/GPS
+après un chargement terminé. Sélectionner/copier un nom dans le tableau, puis une
+note et des coordonnées dans le détail. Vérifier filtres, navigation, export,
+lien cartographique et déconnexion. Les requêtes d’autorisation restent normales.
+Un vrai rechargement du document se distingue par une nouvelle requête Document
+dans DevTools; aucune recette Chrome automatisée n’est revendiquée.
+
+Le build reste celui de la commande publique ci-dessous : `build/web`, avec
+CanvasKit et polices locaux (`--no-web-resources-cdn`). Pour cette livraison
+JavaScript, `--no-wasm-dry-run` évite le contrôle de compatibilité Wasm optionnel.
+Ne publier que ce dossier, sans configuration privée. Construction puis publication
+manuelle avec le projet Pages existant :
+
+```powershell
+flutter build web --release --no-pub --target lib/admin_main.dart --no-web-resources-cdn --no-wasm-dry-run --dart-define-from-file="$env:TEMP\ChantiPointM31\admin.public-config.json"
+npx wrangler pages deploy build/web --project-name=chantipoint-admin --branch=main
+```
+
+La branche de production `main` est confirmée par les métadonnées Pages existantes.
+L’option `--branch` doit correspondre à cette branche; ne pas
+utiliser automatiquement la branche Git de travail pour une publication de
+production. Référence : [Direct Upload avec Wrangler](https://developers.cloudflare.com/pages/get-started/direct-upload/).
+Aucun déploiement ni push n’est exécuté par M3.6.
+
+## GPS dans les détails
+
+M3.4 : chaque observation GPS valide du détail propose **Ouvrir sur la carte**.
+Le helper `admin_map_link.dart` valide les deux coordonnées finies et leurs bornes,
+puis construit un lien [OpenStreetMap](https://wiki.openstreetmap.org/wiki/Browsing#Other_URL_tricks)
+avec marqueur et centre au point enregistré. Les nombres restent affichés avec
+leur précision stockée, ainsi que la précision annoncée en mètres. Les points
+absents/invalides n'ont pas de lien; une précision inconnue reste signalée.
+Seul le clic ouvre un nouvel onglet, sans opener ni referrer; aucune carte, requête
+au fournisseur ou géolocalisation navigateur n'est déclenchée au chargement.
+Aucune clé API, SDK cartographique, trace ou coordonnée n'est ajoutée à Excel.
+
+Pour publier M3.4 après validation, reconstruire `lib/admin_main.dart` avec la
+commande publique existante, puis téléverser uniquement `build/web` dans un
+nouveau déploiement Direct Upload du projet Pages existant. La préparation ne
+publie rien et conserve le correctif de focus M3.3 déjà présent dans le worktree.
 
 ## Export Excel
 
@@ -50,11 +132,37 @@ de l'administrateur qui les télécharge.
 
 ## Conservation des filtres
 
-Le code ne recharge pas le document à la prise de focus. Le retour au premier
-plan revalide les droits et peut recréer le tableau; son ancienne initialisation
-remettait alors le mois courant. La sélection est maintenant restaurée avant
-la lecture. Un redémarrage de développement reste distinct d'un rechargement
-réel du document; aucune cause propre au runtime Chrome n'est présumée.
+M3.3 : le code ne recharge pas le document à la prise de focus. La cause reproduite
+est la reconstruction Flutter : chaque `resumed` déclenchait `checkingSession`,
+retirait le tableau, changeait sa clé (`_revision` et état Auth), puis relançait
+les lectures mensuelles à son remontage. Cela se produit aussi en release.
+
+La correction conserve le tableau monté, masqué et sans focus pendant la
+revalidation. Son ancien accès est immédiatement invalide; une confirmation du
+même profil/entreprise/rôles renouvelle le repository sans relire les données
+déjà chargées. Page, détail et filtres restent sélectionnés. Échec, déconnexion,
+perte du rôle ou changement de périmètre retirent les anciennes données; toute
+réponse en attente de l'ancien accès est écartée. Une lecture interrompue peut
+reprendre avec le nouvel accès. Les vérifications Auth, rafraîchissements de jeton,
+RLS et contrôles avant/après les lectures et exports restent inchangés.
+
+Une brève vérification d'accès reste normale au retour. **Actualiser** permet de
+voir les nouvelles présences du téléphone; l'export relit les données autorisées.
+La correction M3.3 n'est pas redéployée automatiquement sur Pages.
+
+Sans navigateur automatisable, aucun rechargement documentaire ou abandon d'onglet
+par Chrome n'a été observé directement. Pour distinguer un autre cas : DevTools →
+Network, activer Preserve log, basculer d'onglet; une nouvelle requête Document
+signale un vrai chargement, tandis que les seules requêtes Auth indiquent la
+revalidation. Ne pas partager jetons ou réponses réseau. Aucun contournement de
+gestion mémoire Chrome n'est ajouté. Référence : [cycle Flutter](https://api.flutter.dev/flutter/dart-ui/AppLifecycleState.html).
+
+Validation M3.3 : **44 tests ciblés réussis**, analyseur sans anomalie, build Web
+release réussi; tests de conservation de détail/filtres, revalidation obligatoire,
+échec/retrait du rôle, changement d'entreprise, réponses tardives et refus entre
+deux frames. La correction n'a pas été recettée dans un navigateur automatisé.
+Le site Pages déjà déployé reste inchangé. Pour produire de nouvelles présences
+réelles depuis le téléphone préparé : [autotest Android → administrateur](android-self-test.md).
 
 `sessionStorage` conserve seulement année, mois, identifiant du filtre employé
 et empreinte de son propriétaire entreprise/profil. Aucun nom, courriel,

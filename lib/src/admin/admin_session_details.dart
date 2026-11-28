@@ -3,6 +3,8 @@ import 'package:flutter/material.dart';
 import '../time/business_time.dart';
 import 'admin_models.dart';
 import 'admin_repository.dart';
+import 'admin_browser.dart' as browser;
+import 'admin_map_link.dart';
 
 /// Inline detail view belongs to the auth gate, so logout removes all its data.
 class AdminSessionDetails extends StatefulWidget {
@@ -13,12 +15,14 @@ class AdminSessionDetails extends StatefulWidget {
     required this.month,
     required this.repository,
     required this.onBack,
+    this.onOpenMap,
   });
   final AdminEmployee employee;
   final AdminSession session;
   final AdminMonth month;
   final AdminRepository repository;
   final VoidCallback onBack;
+  final void Function(Uri)? onOpenMap;
   @override
   State<AdminSessionDetails> createState() => _AdminSessionDetailsState();
 }
@@ -33,15 +37,25 @@ class _AdminSessionDetailsState extends State<AdminSessionDetails> {
     _load();
   }
 
+  @override
+  void didUpdateWidget(covariant AdminSessionDetails oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!identical(oldWidget.repository, widget.repository)) {
+      ++_request;
+      if (_locations == null) _load();
+    }
+  }
+
   Future<void> _load() async {
     final request = ++_request;
+    final repository = widget.repository;
     setState(() {
       _failed = false;
       _locations = null;
     });
     try {
-      final locations = await widget.repository.loadLocations(widget.session);
-      if (mounted && request == _request && widget.repository.isCurrent) {
+      final locations = await repository.loadLocations(widget.session);
+      if (mounted && request == _request && repository.isCurrent) {
         setState(() => _locations = locations);
       }
     } catch (_) {
@@ -137,16 +151,36 @@ class _AdminSessionDetailsState extends State<AdminSessionDetails> {
                       Text(
                         'Source : ${adminLabel(location.provider ?? 'unknown')}',
                       ),
-                      Text(
-                        location.latitude == null
+                      SelectableText(
+                        recordedGpsMapUri(
+                                  location.latitude,
+                                  location.longitude,
+                                ) ==
+                                null
                             ? 'Coordonnées indisponibles'
-                            : 'Coordonnées : ${location.latitude!.toStringAsFixed(6)}, ${location.longitude!.toStringAsFixed(6)}',
+                            : 'Coordonnées : ${location.latitude}, ${location.longitude}',
                       ),
                       Text(
-                        location.accuracyMeters == null
+                        location.accuracyMeters == null ||
+                                !location.accuracyMeters!.isFinite ||
+                                location.accuracyMeters! < 0
                             ? 'Précision non renseignée'
                             : 'Précision annoncée : ${location.accuracyMeters!.toStringAsFixed(1)} m',
                       ),
+                      if (recordedGpsMapUri(
+                            location.latitude,
+                            location.longitude,
+                          )
+                          case final Uri uri)
+                        TextButton.icon(
+                          onPressed: () {
+                            if (widget.repository.isCurrent) {
+                              (widget.onOpenMap ?? browser.openAdminMap)(uri);
+                            }
+                          },
+                          icon: const Icon(Icons.open_in_new),
+                          label: const Text('Ouvrir sur la carte'),
+                        ),
                     ],
                   ),
                 ),

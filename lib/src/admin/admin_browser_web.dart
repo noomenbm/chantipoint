@@ -6,6 +6,15 @@ import 'package:web/web.dart' as web;
 
 const _preferencesKey = 'chantipoint.admin.filters.v1';
 
+void openAdminMap(Uri uri) {
+  final anchor = web.HTMLAnchorElement()
+    ..href = uri.toString()
+    ..target = '_blank'
+    ..rel = 'noopener noreferrer'
+    ..referrerPolicy = 'no-referrer';
+  anchor.click();
+}
+
 String? readAdminPreferences() =>
     web.window.sessionStorage.getItem(_preferencesKey);
 
