@@ -150,7 +150,6 @@ publique originale; aucun fichier privé, source SQL/fonction, JWT service-role
 ou matériel de signature privé dans les assets publiables. Le cluster local de
 validation a été arrêté en conservant ses fixtures. Aucun déploiement exécuté.
 
-Inventaire exact : [m39-changed-files.txt](m39-changed-files.txt).
 
 Tests contrôlés, aucun compte hébergé utilisé comme fixture : repository et UI
 français, copie explicite, comptes protégés, confirmations/reprises, invalidation
