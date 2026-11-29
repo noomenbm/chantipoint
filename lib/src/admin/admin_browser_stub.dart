@@ -1,5 +1,7 @@
 import 'dart:typed_data';
 
+Uri? takeEmployeeInvitationLocation() => null;
+
 String? readAdminPreferences() => null;
 void openAdminMap(Uri uri) =>
     throw UnsupportedError('Browser map link required');

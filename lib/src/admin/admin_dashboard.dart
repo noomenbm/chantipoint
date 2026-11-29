@@ -8,6 +8,8 @@ import 'admin_models.dart';
 import 'admin_preferences.dart';
 import 'admin_repository.dart';
 import 'admin_session_details.dart';
+import '../employees/employee_management_panel.dart';
+import '../employees/employee_management_repository.dart';
 
 const adminMonths = [
   'Janvier',
@@ -33,6 +35,7 @@ class AdminDashboard extends StatefulWidget {
     this.initialMonth,
     this.preferences,
     this.onDownload,
+    this.employeeRepository,
   });
   final AuthorizedUser user;
   final AdminRepository repository;
@@ -40,6 +43,7 @@ class AdminDashboard extends StatefulWidget {
   final AdminMonth? initialMonth;
   final AdminPreferences? preferences;
   final void Function(AdminWorkbook)? onDownload;
+  final EmployeeManagementRepository? employeeRepository;
   @override
   State<AdminDashboard> createState() => _AdminDashboardState();
 }
@@ -478,26 +482,30 @@ class _AdminDashboardState extends State<AdminDashboard> {
   }
 
   List<Widget> _employees() => [
-    const Text(
-      'Consultation des comptes employés. Les invitations et modifications seront disponibles ultérieurement.',
-    ),
-    const SizedBox(height: 20),
-    if (_snapshot!.employees.isEmpty)
-      const AdminMessage(message: 'Aucun employé à afficher.')
-    else
-      _table(
-        ['Nom', 'Courriel', 'État du compte'],
-        [
-          for (final e in _snapshot!.employees)
-            DataRow(
-              cells: [
-                DataCell(Text(e.name)),
-                DataCell(SelectableText(e.email)),
-                DataCell(Text(employeeStatus(e.status))),
-              ],
-            ),
-        ],
+    if (widget.employeeRepository != null)
+      EmployeeManagementPanel(repository: widget.employeeRepository!)
+    else ...[
+      const Text(
+        'Consultation des comptes employés. Les invitations et modifications seront disponibles ultérieurement.',
       ),
+      const SizedBox(height: 20),
+      if (_snapshot!.employees.isEmpty)
+        const AdminMessage(message: 'Aucun employé à afficher.')
+      else
+        _table(
+          ['Nom', 'Courriel', 'État du compte'],
+          [
+            for (final e in _snapshot!.employees)
+              DataRow(
+                cells: [
+                  DataCell(Text(e.name)),
+                  DataCell(SelectableText(e.email)),
+                  DataCell(Text(employeeStatus(e.status))),
+                ],
+              ),
+          ],
+        ),
+    ],
   ];
 
   Widget _metric(String title, String value) => SizedBox(

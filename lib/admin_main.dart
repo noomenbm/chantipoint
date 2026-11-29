@@ -7,10 +7,15 @@ import 'src/admin/admin_app.dart';
 import 'src/admin/supabase_admin_repository.dart';
 import 'src/auth/auth_controller.dart';
 import 'src/auth/supabase_auth_repository.dart';
+import 'src/admin/admin_browser.dart' as browser;
+import 'src/employees/invitation_setup.dart';
+import 'src/employees/invitation_setup_screen.dart';
+import 'src/employees/supabase_employee_management_repository.dart';
 
 /// Only the hosted public URL/key are needed; no Android attendance composition.
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  final invitationLocation = browser.takeEmployeeInvitationLocation();
   const url = String.fromEnvironment('SUPABASE_URL');
   const publishable = String.fromEnvironment('SUPABASE_PUBLISHABLE_KEY');
   const legacyAnon = String.fromEnvironment('SUPABASE_ANON_KEY');
@@ -34,6 +39,25 @@ Future<void> main() async {
     );
     return;
   }
+  if (invitationLocation != null) {
+    final isolated = SupabaseClient(
+      url,
+      key,
+      authOptions: const AuthClientOptions(
+        autoRefreshToken: false,
+        authFlowType: AuthFlowType.implicit,
+      ),
+    );
+    runApp(
+      InvitationSetupApp(
+        setup: InvitationSetup(
+          InvitationTicket.parse(invitationLocation.fragment),
+          SupabaseInvitationBackend(isolated),
+        ),
+      ),
+    );
+    return;
+  }
   await Supabase.initialize(url: url, publishableKey: key);
   final client = Supabase.instance.client;
   final controller = AuthController(SupabaseAuthRepository(client));
@@ -42,6 +66,15 @@ Future<void> main() async {
       auth: controller,
       repositoryFactory: (user, isCurrent) =>
           SupabaseAdminRepository(client, user, isCurrent),
+      employeeRepositoryFactory:
+          const bool.fromEnvironment('EMPLOYEE_MANAGEMENT_ENABLED')
+          ? (user, isCurrent) => SupabaseEmployeeManagementRepository(
+              client,
+              user,
+              isCurrent,
+              Uri.base,
+            )
+          : null,
     ),
   );
 }

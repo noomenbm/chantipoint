@@ -6,11 +6,16 @@ import '../auth/auth_controller.dart';
 import '../auth/authorized_user.dart';
 import '../ui/access_check_screen.dart';
 import '../ui/login_screen.dart';
+import '../employees/employee_management_repository.dart';
 import 'admin_dashboard.dart';
 import 'admin_repository.dart';
 import 'admin_preferences.dart';
 
 typedef AdminRepositoryBuilder = AdminRepository Function(
+  AuthorizedUser user,
+  bool Function() isCurrent,
+);
+typedef EmployeeRepositoryBuilder = EmployeeManagementRepository Function(
   AuthorizedUser user,
   bool Function() isCurrent,
 );
@@ -21,10 +26,12 @@ class AdminApp extends StatelessWidget {
     required this.auth,
     required this.repositoryFactory,
     this.preferences,
+    this.employeeRepositoryFactory,
   });
   final AuthController auth;
   final AdminRepositoryBuilder repositoryFactory;
   final AdminPreferences? preferences;
+  final EmployeeRepositoryBuilder? employeeRepositoryFactory;
 
   @override
   Widget build(BuildContext context) => MaterialApp(
@@ -47,6 +54,7 @@ class AdminApp extends StatelessWidget {
       auth: auth,
       repositoryFactory: repositoryFactory,
       preferences: preferences,
+      employeeRepositoryFactory: employeeRepositoryFactory,
     ),
   );
 }
@@ -56,10 +64,12 @@ class _AdminGate extends StatefulWidget {
     required this.auth,
     required this.repositoryFactory,
     this.preferences,
+    this.employeeRepositoryFactory,
   });
   final AuthController auth;
   final AdminRepositoryBuilder repositoryFactory;
   final AdminPreferences? preferences;
+  final EmployeeRepositoryBuilder? employeeRepositoryFactory;
   @override
   State<_AdminGate> createState() => _AdminGateState();
 }
@@ -189,6 +199,13 @@ class _AdminGateState extends State<_AdminGate> with WidgetsBindingObserver {
             )),
             user: user,
             preferences: _preferences,
+            employeeRepository: widget.employeeRepositoryFactory?.call(
+              user,
+              () =>
+                  mounted &&
+                  !widget.auth.isDisposed &&
+                  identical(widget.auth.state, state),
+            ),
             onSignOut: widget.auth.signOut,
             repository: widget.repositoryFactory(
               user,

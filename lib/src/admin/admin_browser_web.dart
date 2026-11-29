@@ -6,6 +6,21 @@ import 'package:web/web.dart' as web;
 
 const _preferencesKey = 'chantipoint.admin.filters.v1';
 
+Uri? takeEmployeeInvitationLocation() {
+  final uri = Uri.parse(web.window.location.href);
+  if (!uri.fragment.split('&').any((s) => s.startsWith('invitation='))) {
+    return null;
+  }
+  // Tokens stay in memory only; remove them from the address/history before
+  // initializing Auth. URL fragments are never sent to Pages or as referrers.
+  web.window.history.replaceState(
+    null,
+    '',
+    '${web.window.location.pathname}${web.window.location.search}',
+  );
+  return uri;
+}
+
 void openAdminMap(Uri uri) {
   final anchor = web.HTMLAnchorElement()
     ..href = uri.toString()

@@ -1,5 +1,11 @@
 # ChantiPoint — guide du MVP
 
+M3.9 : la [gestion des employés et des invitations](employee-management.md) est
+implémentée et testée localement; son activation hébergée attend la revue et
+l’approbation de la migration/Edge Function. Elle conserve les rôles multiples,
+protège les administrateurs et garde Microsoft Forms externe. Les constats de
+gestion différée dans l’historique M3.2c ci-dessous ne décrivent plus le code M3.9.
+
 ## Architecture et périmètre
 
 - Application employé : Flutter Android, en français, avec authentification,

@@ -1,5 +1,13 @@
 # Administration Web — MVP démo
 
+**M3.9 — gestion des employés implémentée localement, non déployée :** ajout et
+invitation privée sans SMTP, nom/numéro modifiables, désactivation/réactivation
+confirmées et comptes administrateurs protégés. Une migration et une Edge
+Function doivent être approuvées avant application hébergée. Le tableau existant,
+Excel et ses autorisations restent conservés. Voir
+[procédure, limites et recette](employee-management.md). Les mentions de gestion
+différée ci-dessous décrivent les jalons précédents.
+
 Entrée distincte : `lib/admin_main.dart`. Le point d’entrée Android `lib/main.dart`
 et ses implémentations de pointage/localisation/journal ne sont pas modifiés.
 
