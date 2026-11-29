@@ -1,9 +1,9 @@
 # Administration Web — MVP démo
 
-**M3.9 — gestion des employés implémentée localement, non déployée :** ajout et
+**M3.9 — gestion des employés déployée le 29 novembre 2026 :** ajout et
 invitation privée sans SMTP, nom/numéro modifiables, désactivation/réactivation
-confirmées et comptes administrateurs protégés. Une migration et une Edge
-Function doivent être approuvées avant application hébergée. Le tableau existant,
+confirmées et comptes administrateurs protégés. La huitième migration et l’Edge
+Function sont déployées sur `chantipoint-dev` après approbation. Le tableau existant,
 Excel et ses autorisations restent conservés. Voir
 [procédure, limites et recette](employee-management.md). Les mentions de gestion
 différée ci-dessous décrivent les jalons précédents.

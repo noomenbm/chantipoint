@@ -1,9 +1,18 @@
 # Gestion des employés et invitations — M3.9
 
-Implémentation locale, **pas encore déployée**. Le site actuellement publié ne
-change pas. La migration et l’Edge Function nécessitent une revue et une
-approbation explicites avant toute application hébergée. Aucun compte réel,
-rôle existant, pointage, note, migration hébergée, gate ou epoch n’a été modifié.
+**Déployé le 29 novembre 2026 après approbation explicite** sur `chantipoint-dev`
+et [l’administration Pages](https://chantipoint-admin.pages.dev/), branche de
+production `main`. La huitième migration `20261129000100` est appliquée;
+`employee-management` est active et le Web utilise
+`EMPLOYEE_MANAGEMENT_ENABLED=true`. Les sept migrations précédentes, comptes,
+rôles, présences, notes, GPS, RLS, gate 2 et epoch original sont conservés.
+
+Les contrôles hébergés confirment CORS limité au domaine Pages, refus des jetons
+absents/invalides, RPC réservé au service et protection des deux administrateurs.
+Les sources Edge téléchargées et les assets servis correspondent à cette version.
+La recette visuelle connectée reste à confirmer par l’opérateur; aucune invitation
+ni aucun compte de test n’a été créé. La recette complète d’invitation exige une
+identité pilote explicitement autorisée séparément.
 
 ## Utilisation
 
@@ -81,7 +90,10 @@ conserve sa tentative exacte après une réponse incertaine. Annuler/actualiser
 relit l’état réel avant une nouvelle intention; modifier un profil utilise aussi
 sa version `updated_at`. Les réponses d’un ancien accès ne sont pas affichées.
 
-## Déploiement — après revue et approbation seulement
+## Procédure de déploiement — approbation requise
+
+Le déploiement initial M3.9 est terminé. Les étapes ci-dessous conservent sa
+procédure; ne pas réappliquer une migration déjà enregistrée.
 
 1. Vérifier le lien CLI vers **chantipoint-dev**, les sept migrations existantes,
    gate 2 et l’epoch original. Examiner
@@ -93,8 +105,8 @@ sa version `updated_at`. Les réponses d’un ancien accès ne sont pas affiché
    puis l’appliquer selon la procédure de sauvegarde/déploiement existante :
 
    ```powershell
-   supabase db push --linked --dry-run
-   supabase db push --linked
+   supabase db push --linked --dry-run --skip-vault
+   supabase db push --linked --skip-vault
    ```
 
 3. Préparer hors Git un fichier d’environnement de fonction :
@@ -111,7 +123,7 @@ sa version `updated_at`. Les réponses d’un ancien accès ne sont pas affiché
 
    ```powershell
    supabase secrets set --env-file <fichier-externe-approuvé>
-   supabase functions deploy employee-management --project-ref <projet-vérifié>
+   supabase functions deploy employee-management --project-ref <projet-vérifié> --use-api
    ```
 
    `verify_jwt = false` dans la configuration de CETTE fonction est intentionnel :
@@ -148,8 +160,10 @@ aucune anomalie. Point d’entrée Edge vérifié par Deno. Build Web release r�
 41 fichiers statiques contrôlés, ressources Flutter locales et configuration
 publique originale; aucun fichier privé, source SQL/fonction, JWT service-role
 ou matériel de signature privé dans les assets publiables. Le cluster local de
-validation a été arrêté en conservant ses fixtures. Aucun déploiement exécuté.
-
+validation a été arrêté en conservant ses fixtures. Ces résultats locaux précèdent
+le déploiement décrit ci-dessus. Lors du déploiement, **52 tests Flutter ciblés**
+(gestion, invitation, Excel, export et cartes) et **19 tests Edge** ont été
+relancés avec succès; le Web release a été reconstruit et ses assets contrôlés.
 
 Tests contrôlés, aucun compte hébergé utilisé comme fixture : repository et UI
 français, copie explicite, comptes protégés, confirmations/reprises, invalidation
