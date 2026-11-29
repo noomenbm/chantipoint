@@ -68,6 +68,7 @@ class Harness {
   String? capabilityEpoch;
   int capabilityStatus = 200;
   String? description, note;
+  String locationContext = 'factory';
   final noteReceipts = <String, Map<String, dynamic>>{};
   final requests = <http.Request>[];
   Completer<void>? responseGate, submitted;
@@ -129,7 +130,7 @@ class Harness {
     }
     if (readStatus != 200) return http.Response('private fixture', readStatus);
     final row = activeSessionRow()
-      ..['location_context'] = 'factory'
+      ..['location_context'] = locationContext
       ..['review_status'] = 'normal'
       ..['started_at'] = '2026-10-15T14:00:00+00:00'
       ..['site_description'] = description
@@ -139,6 +140,22 @@ class Harness {
     if (projection == AttendanceSessionProjection.legacy) {
       row.remove('employee_note');
       row.remove('review_status');
+    }
+    if (request.url.path.endsWith('/location_observations')) {
+      return http.Response(
+        jsonEncode([
+          {
+            'work_session_id': row['id'],
+            'company_id': journalBinding().companyId,
+            'employee_profile_id': journalBinding().profileId,
+            'latitude': 45.5,
+            'longitude': -73.5,
+            'accuracy_meters': 5,
+            'device_observed_at': row['started_at'],
+          },
+        ]),
+        200,
+      );
     }
     return http.Response(
       jsonEncode(

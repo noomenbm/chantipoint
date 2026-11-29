@@ -14,7 +14,9 @@ val enrollmentValidation = providers.gradleProperty("enrollmentValidation").orNu
 val activationUtility = providers.gradleProperty("activationUtility").orNull == "true"
 val pilotAttendance = providers.gradleProperty("pilotAttendance").orNull == "true"
 val pilotValidation = providers.gradleProperty("pilotValidation").orNull == "true"
+val developmentGeofencing = providers.gradleProperty("developmentGeofencing").orNull == "true"
 check(listOf(journalValidation, locationValidation, enrollmentValidation, pilotValidation).count { it } <= 1)
+check(!developmentGeofencing || !(journalValidation || locationValidation || enrollmentValidation || pilotValidation || activationUtility))
 
 // Debug pilot updates retain the existing certificate. Release signing must be
 // deliberately configured with an external properties file; never fall back to debug.
@@ -36,6 +38,9 @@ val privateSigning = signingPath?.let { path ->
     }
 }
 gradle.taskGraph.whenReady {
+    check(!developmentGeofencing || allTasks.none { it.project == project && it.name.contains("Release") }) {
+        "Development geofencing is isolated to a separately packaged DEBUG build"
+    }
     check(privateSigning != null || allTasks.none { it.project == project && it.name.contains("Release") }) {
         "Release requires external signing configuration; use the explicitly labelled debug pilot candidate for development"
     }
@@ -56,6 +61,11 @@ android {
         // TODO: Specify your own unique Application ID (https://developer.android.com/studio/build/application-id.html).
         applicationId = "com.example.chantipoint"
         buildConfigField("boolean", "PILOT_ATTENDANCE_ENABLED", pilotAttendance.toString())
+        buildConfigField("boolean", "DEVELOPMENT_GEOFENCING_ENABLED", developmentGeofencing.toString())
+        if (developmentGeofencing) {
+            applicationIdSuffix = ".geofencingdev"
+            testInstrumentationRunner = "com.example.chantipoint.monitoring.GeofenceInstrumentation"
+        }
         if (pilotValidation) {
             check(pilotAttendance)
             applicationIdSuffix = ".pilotvalidation"
@@ -94,6 +104,13 @@ android {
             keyPassword = privateSigning.getProperty("keyPassword")
         }
     }
+    sourceSets.getByName("main").java.srcDir(
+        if (developmentGeofencing) "src/monitoringDevelopment/kotlin" else "src/monitoringDisabled/kotlin"
+    )
+    if (developmentGeofencing) {
+        sourceSets.getByName("debug").manifest.srcFile("src/monitoringDevelopment/AndroidManifest.xml")
+        sourceSets.getByName("androidTest").java.srcDir("src/monitoringDevelopmentTest/kotlin")
+    }
     buildTypes {
         release {
             signingConfig = signingConfigs.findByName("privateRelease")
@@ -112,4 +129,7 @@ flutter {
 }
 
 // Existing cached AndroidX version; cancellable single-fix API, no tracking service.
-dependencies { implementation("androidx.core:core:1.17.0") }
+dependencies {
+    implementation("androidx.core:core:1.17.0")
+    if (developmentGeofencing) implementation("com.google.android.gms:play-services-location:21.3.0")
+}

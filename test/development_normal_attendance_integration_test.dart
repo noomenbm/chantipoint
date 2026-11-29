@@ -163,20 +163,27 @@ void main() {
         await h.workflow.recover();
         expect(h.workflow.canCheckIn, true);
         final checks = enrollment.calls;
+        final confirmations = <JournalRecord>[];
+        h.operations.storage.afterCas = (record) async {
+          if (record.phase == JournalPhase.confirmed) confirmations.add(record);
+        };
         await h.workflow.checkIn(siteDescription: '  Chantier à Montréal  ');
-        expect(h.workflow.state.status, EmployeeAttendanceStatus.confirmed);
+        // M3.4 consumes verified confirmations automatically; still inspect the
+        // durable confirmed record before that ordinary local transition.
+        expect(h.workflow.state.status, EmployeeAttendanceStatus.ready);
+        expect(h.operations.record!.phase, JournalPhase.empty);
         expect(enrollment.calls, greaterThanOrEqualTo(checks + 6));
-        final entry = h.operations.record!;
+        final entry = confirmations.first;
         expect(
           h.requests.firstWhere((r) => r.method == 'POST').body,
           entry.command!.parametersJson,
         );
         expect(entry.confirmation, isNotNull);
-        await h.workflow.consume();
         expect(h.workflow.canCheckOut, true);
         await h.workflow.checkOut(note: intent);
-        expect(h.workflow.state.status, EmployeeAttendanceStatus.confirmed);
-        final command = h.operations.record!.command!;
+        expect(h.workflow.state.status, EmployeeAttendanceStatus.ready);
+        expect(h.operations.record!.phase, JournalPhase.empty);
+        final command = confirmations.last.command!;
         expect(command.parameters['p_note_action'], intent.action.name);
         expect(command.parameters['p_employee_note'], intent.text);
         expect(

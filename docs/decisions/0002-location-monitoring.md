@@ -4,6 +4,11 @@ Date: 2026-10-12
 
 Status: Proposed; emulator feasibility completed, pending real-device validation and client approval
 
+M3.10a adds an [isolated development integration](../development-worksite-monitoring.md),
+disabled in ordinary pilot APKs. It records local provisional evidence and may
+notify; it never checks an employee out automatically. The historical closure
+proposals below remain unimplemented and require separate approval.
+
 ## Context
 
 The core business concern is that an employee may check in at an external worksite, leave for an extended period, and later check out, making the session appear uninterrupted.

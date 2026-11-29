@@ -36,9 +36,11 @@ internal class PilotInstallation(private val context: Context,
             }
     }
     private fun supported() {
+        val supportedPackage = context.packageName in setOf("com.example.chantipoint", "com.example.chantipoint.pilotvalidation") ||
+            (BuildConfig.DEVELOPMENT_GEOFENCING_ENABLED && context.packageName == "com.example.chantipoint.geofencingdev")
         if (!BuildConfig.PILOT_ATTENDANCE_ENABLED ||
             context.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE == 0 ||
-            context.packageName !in setOf("com.example.chantipoint", "com.example.chantipoint.pilotvalidation")) {
+            !supportedPackage) {
             problem("journal_illegal_transition")
         }
     }

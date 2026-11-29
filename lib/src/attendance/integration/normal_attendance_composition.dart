@@ -24,6 +24,8 @@ import '../journal/journal_verifier.dart';
 import '../notes/android_session_note_storage.dart';
 import '../notes/session_note_ports.dart';
 import '../notes/session_note_coordinator.dart';
+import '../monitoring/development_worksite_monitor.dart';
+import '../monitoring/android_worksite_monitor.dart';
 import '../scoped_attendance_active_session_reader.dart';
 import '../supabase_attendance_operation_transport.dart';
 import 'attendance_integration_guard.dart';
@@ -178,6 +180,25 @@ final class NormalAttendanceComposition {
       },
       requireV2: true,
     );
+    if (kDebugMode &&
+        !kIsWeb &&
+        defaultTargetPlatform == TargetPlatform.android &&
+        owner != null &&
+        const bool.fromEnvironment('DEVELOPMENT_GEOFENCING_ENABLED')) {
+      monitor = DevelopmentWorksiteMonitor(
+        enabled: true,
+        platform: const AndroidWorksiteMonitor(),
+        isCurrent: owner!.isCurrent,
+        readAnchor: ScopedWorksiteAnchorReader(owner!, this.client).read,
+        radius: const int.fromEnvironment(
+          'DEVELOPMENT_GEOFENCE_RADIUS',
+          defaultValue: 100,
+        ),
+      );
+      owner!.addListener(_monitorAuthorizationChanged);
+      // Retained native state is not authorization after an application restart.
+      unawaited(monitor!.invalidate());
+    }
   }
   final AuthController auth;
   final http.Client client;
@@ -188,6 +209,8 @@ final class NormalAttendanceComposition {
   late final ScopedAttendanceActiveSessionReader active;
   late final AttendanceOperationCoordinator coordinator;
   late final SessionNoteCoordinator noteCoordinator;
+  DevelopmentWorksiteMonitor? monitor;
+  void _monitorAuthorizationChanged() => unawaited(monitor?.invalidate());
   final _workflows = <EmployeeAttendanceWorkflow>{};
   bool _closed = false;
   Future<void>? _closing;
@@ -223,6 +246,8 @@ final class NormalAttendanceComposition {
       ),
       coordinator: coordinator,
       notes: noteCoordinator,
+      onCanonicalSession: (identity, session) =>
+          unawaited(monitor?.observe(identity, session)),
       integrationGuard: guard,
       onDisposed: () {
         unawaited(
@@ -251,6 +276,8 @@ final class NormalAttendanceComposition {
       workflow.dispose();
     }
     final drained = owner?.close(); // Revoke now; do NOT cancel submitted work.
+    owner?.removeListener(_monitorAuthorizationChanged);
+    await monitor?.close();
     await Future.wait(workflows.map((workflow) => workflow.settled));
     await drained;
     active.dispose();

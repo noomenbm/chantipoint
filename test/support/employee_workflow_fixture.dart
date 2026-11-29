@@ -57,7 +57,7 @@ class WorkflowActiveSessions extends ChangeNotifier
 }
 
 class EmployeeWorkflowFixture {
-  EmployeeWorkflowFixture({this.verifier}) {
+  EmployeeWorkflowFixture({this.verifier, this.onCanonicalSession}) {
     active.onRead = () async {
       // Simulate the fresh active-session SELECT after settlement, rather than
       // returning the fixture's pre-action selection forever.
@@ -74,6 +74,8 @@ class EmployeeWorkflowFixture {
     };
   }
   final JournalVerifier? verifier;
+  final void Function(AttendanceOperationIdentity, WorkSession?)?
+  onCanonicalSession;
   final operations = FictionalAttendanceOperations();
   final location = FakeLocationAcquisition();
   final clock = WorkflowClock();
@@ -99,6 +101,7 @@ class EmployeeWorkflowFixture {
     authorizationChanges: changes,
     activeSessions: active,
     capture: capture,
+    onCanonicalSession: onCanonicalSession,
     coordinator: verifier == null
         ? operations.coordinator
         : AttendanceOperationCoordinator(

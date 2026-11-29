@@ -1,0 +1,9 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- Separately packaged opt-in development build only; never merged into pilot APKs. -->
+    <uses-permission android:name="android.permission.ACCESS_BACKGROUND_LOCATION"/>
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
+    <application>
+        <receiver android:name="com.example.chantipoint.monitoring.WorksiteGeofenceReceiver"
+            android:exported="false"/>
+    </application>
+</manifest>

@@ -53,6 +53,7 @@ if (Test-Path -LiteralPath $destination) { throw 'The output already exists; cho
 $arguments = @(':app:assembleDebug', '--no-daemon', '--max-workers=1', '-Pandroid.builder.sdkDownload=false',
     '-Ptarget=lib/main.dart', '-Ptarget-platform=android-arm,android-arm64,android-x64',
     '-PpilotAttendance=true', '-PpilotValidation=false', '-PactivationUtility=false',
+    '-PdevelopmentGeofencing=false',
     '-PenrollmentValidation=false', '-PjournalValidation=false', '-PlocationValidation=false',
     ('-Pdart-defines=' + ($defines -join ',')))
 if ($Offline) { $arguments += '--offline' }

@@ -4,6 +4,7 @@ import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import com.example.chantipoint.journal.JournalChannel
 import com.example.chantipoint.location.ForegroundLocationChannel
+import com.example.chantipoint.monitoring.DevelopmentGeofenceChannel
 import com.example.chantipoint.activation.ActivationDocuments
 import android.content.Intent
 
@@ -12,6 +13,7 @@ class MainActivity : FlutterActivity() {
     private var noteChannel: JournalChannel? = null
     private var foregroundLocation: ForegroundLocationChannel? = null
     private var activationDocuments: ActivationDocuments? = null
+    private var worksiteMonitor: DevelopmentGeofenceChannel? = null
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
@@ -23,9 +25,11 @@ class MainActivity : FlutterActivity() {
         foregroundLocation = ForegroundLocationChannel(this, flutterEngine.dartExecutor.binaryMessenger)
         activationDocuments?.detach()
         activationDocuments = ActivationDocuments(this, flutterEngine.dartExecutor.binaryMessenger)
+        worksiteMonitor?.close()
+        worksiteMonitor = DevelopmentGeofenceChannel(applicationContext, flutterEngine.dartExecutor.binaryMessenger)
     }
 
-    override fun onResume() { super.onResume(); foregroundLocation?.resume() }
+    override fun onResume() { super.onResume(); foregroundLocation?.resume(); worksiteMonitor?.resume() }
     override fun onPause() { foregroundLocation?.pause(); super.onPause() }
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         if (activationDocuments?.activityResult(requestCode, resultCode, data) != true) {
@@ -39,6 +43,8 @@ class MainActivity : FlutterActivity() {
     }
 
     override fun cleanUpFlutterEngine(flutterEngine: FlutterEngine) {
+        worksiteMonitor?.close()
+        worksiteMonitor = null
         activationDocuments?.detach()
         activationDocuments = null
         foregroundLocation?.detach()

@@ -148,6 +148,7 @@ final class EmployeeAttendanceWorkflow extends ChangeNotifier {
     this.integrationGuard,
     this.onDisposed,
     this.notes,
+    this.onCanonicalSession,
   }) {
     authorizationChanges.addListener(_authorizationChanged);
     activeSessions.addListener(_sessionsChanged);
@@ -159,6 +160,8 @@ final class EmployeeAttendanceWorkflow extends ChangeNotifier {
   final AttendanceActionCapture capture;
   final AttendanceOperationCoordinator coordinator;
   final SessionNoteCoordinator? notes;
+  final void Function(AttendanceOperationIdentity, WorkSession?)?
+  onCanonicalSession;
   final AttendanceIntegrationGuard? integrationGuard;
   final VoidCallback? onDisposed;
   bool get noteDataAvailable => integrationGuard?.enrichedSessions ?? true;
@@ -262,6 +265,18 @@ final class EmployeeAttendanceWorkflow extends ChangeNotifier {
   void _set(EmployeeAttendanceState value) {
     if (_disposed) return;
     _state = value;
+    if ((value.status == EmployeeAttendanceStatus.ready ||
+            value.status == EmployeeAttendanceStatus.confirmed) &&
+        _viewOwner != null &&
+        _viewIdentity != null &&
+        _current(_viewOwner!, _viewIdentity!) &&
+        _actionsApproved) {
+      // Optional monitoring observes canonical publication only. It cannot
+      // determine attendance success, consume receipts or impede settlement.
+      try {
+        onCanonicalSession?.call(_viewIdentity!, value.session);
+      } catch (_) {}
+    }
     notifyListeners();
   }
 
