@@ -7,5 +7,6 @@ import io.flutter.plugin.common.BinaryMessenger
 @Suppress("UNUSED_PARAMETER")
 class DevelopmentGeofenceChannel(context: Context, messenger: BinaryMessenger) {
     fun resume() {}
+    fun pause() {}
     fun close() {}
 }

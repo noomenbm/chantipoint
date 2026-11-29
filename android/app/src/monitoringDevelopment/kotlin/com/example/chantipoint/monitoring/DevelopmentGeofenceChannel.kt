@@ -1,6 +1,7 @@
 package com.example.chantipoint.monitoring
 
 import android.Manifest
+import android.app.Activity
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -48,9 +49,10 @@ import javax.crypto.spec.GCMParameterSpec
  * backend writer, automatic checkout, timers or GPS polling in this component. */
 class DevelopmentGeofenceChannel(private val context: Context, messenger: BinaryMessenger) {
     private val channel = MethodChannel(messenger, "chantipoint/development_geofencing")
+    private val field = if (BuildConfig.GEOFENCING_FIELD_TEST) FieldTestChannel(context as Activity, messenger) else null
     init {
         channel.setMethodCallHandler { call, result ->
-            if (call.method != "reconcile") result.notImplemented()
+            if (call.method != "reconcile" || BuildConfig.GEOFENCING_FIELD_TEST) result.notImplemented()
             else GeofenceRuntime.worker.execute {
                 try {
                     val args = call.arguments as Map<*, *>
@@ -65,9 +67,10 @@ class DevelopmentGeofenceChannel(private val context: Context, messenger: Binary
             }
         }
     }
-    fun resume() { GeofenceRuntime.worker.execute { try { GeofenceRuntime.checkAvailability(context) } catch (_: Exception) {} } }
+    fun resume() { field?.resume(); GeofenceRuntime.worker.execute { try { GeofenceRuntime.checkAvailability(context) } catch (_: Exception) {} } }
+    fun pause() { field?.pause() }
     // Activity teardown does not end an active background registration.
-    fun close() { channel.setMethodCallHandler(null) }
+    fun close() { field?.close(); channel.setMethodCallHandler(null) }
 }
 
 class WorksiteGeofenceReceiver : BroadcastReceiver() {
@@ -106,7 +109,7 @@ object GeofenceRuntime {
         Intent(context, WorksiteGeofenceReceiver::class.java).setAction("com.example.chantipoint.DEVELOPMENT_GEOFENCE"),
         PendingIntent.FLAG_UPDATE_CURRENT or if (Build.VERSION.SDK_INT >= 31) PendingIntent.FLAG_MUTABLE else 0)
     private fun permission(context: Context, name: String) = ContextCompat.checkSelfPermission(context, name) == PackageManager.PERMISSION_GRANTED
-    private fun problem(context: Context): String? = when {
+    internal fun problem(context: Context): String? = when {
         !permission(context, Manifest.permission.ACCESS_FINE_LOCATION) -> "precise_permission_missing"
         Build.VERSION.SDK_INT >= 29 && !permission(context, Manifest.permission.ACCESS_BACKGROUND_LOCATION) -> "background_permission_missing"
         !(context.getSystemService(Context.LOCATION_SERVICE) as LocationManager).let {
@@ -139,7 +142,7 @@ object GeofenceRuntime {
         check(data.getInt("version") == 1)
         return data
     }
-    private fun save(context: Context, state: JSONObject) {
+    internal fun save(context: Context, state: JSONObject) {
         val cipher = Cipher.getInstance("AES/GCM/NoPadding").apply { init(Cipher.ENCRYPT_MODE, key(context)) }
         val bytes = cipher.iv + cipher.doFinal(state.toString().toByteArray(Charsets.UTF_8))
         val file = AtomicFile(File(context.noBackupFilesDir, "development-geofence.enc"))
@@ -148,7 +151,7 @@ object GeofenceRuntime {
         catch (failure: Exception) { file.failWrite(output); throw failure }
     }
     private fun event(state: JSONObject, active: JSONObject?, type: String, reason: String,
-                      location: Location? = null, credible: Boolean = false, receivedAt: Long = now(), source: String = "system") {
+                      location: Location? = null, credible: Boolean = false, receivedAt: Long = now(), source: String = "system", sampleTimeMillis: Long? = null) {
         val events = state.getJSONArray("events")
         // Local development evidence buffer only; never the attendance journal.
         if (events.length() >= 256) events.remove(0)
@@ -159,8 +162,8 @@ object GeofenceRuntime {
             .put("event_type", if (type.startsWith("geofence_")) "location_observation" else "monitoring_status")
             .put("observation_type", if (type == "registered") JSONObject.NULL else type).put("source", source)
             .put("reason_code", reason).put("credible", credible)
-            .put("device_observed_at", location?.let { stamp(it.time) } ?: JSONObject.NULL)
-            .put("observation_time_kind", if (location == null) "unknown" else "trigger_location_sample")
+            .put("device_observed_at", (sampleTimeMillis ?: location?.time)?.let { stamp(it) } ?: JSONObject.NULL)
+            .put("observation_time_kind", if (location == null && sampleTimeMillis == null) "unknown" else "trigger_location_sample")
             .put("callback_received_at", if (source == "platform_callback") stamp(receivedAt) else JSONObject.NULL).put("processed_at", stamp(now()))
             .put("server_received_at", JSONObject.NULL)
             .put("provider", "geofence")
@@ -169,21 +172,25 @@ object GeofenceRuntime {
             .put("accuracy_meters", location?.let { if (it.hasAccuracy()) it.accuracy else null } ?: JSONObject.NULL)
             .put("geofence_radius_meters", active?.optInt("radius") ?: JSONObject.NULL))
     }
-    private fun remove(context: Context) {
-        try { Tasks.await(LocationServices.getGeofencingClient(context).removeGeofences(intent(context)), 20, TimeUnit.SECONDS) }
-        catch (_: Exception) {} // Logical invalidation precedes best-effort OS cleanup.
+    private fun remove(context: Context): Boolean {
+        val removed = try { Tasks.await(LocationServices.getGeofencingClient(context).removeGeofences(intent(context)), 20, TimeUnit.SECONDS); true }
+        catch (_: Exception) { false } // Logical invalidation precedes best-effort OS cleanup.
         (context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager).cancel(noticeId)
+        return removed
     }
     fun emergencyStop(context: Context) { remove(context) }
-    @Synchronized fun reconcile(context: Context, registration: JSONObject?, reason: String? = null) {
+    @Synchronized fun reconcile(context: Context, registration: JSONObject?, reason: String? = null, fieldTest: Boolean = false) {
         requireDevelopment(context)
         check(reason == null || reason == "check_in_evidence_unavailable")
         if (registration != null) check(registration.keys().asSequence().toSet() ==
             setOf("owner", "session", "latitude", "longitude", "accuracy", "radius"))
         val state = read(context)
+        val previous = state.optJSONObject("active")
+        if (previous != null) event(state, previous, "stopped", "explicit_or_replaced")
         state.put("active", JSONObject.NULL)
         save(context, state) // Fence queued callbacks BEFORE waiting for Play services.
-        remove(context)
+        state.put("removal_confirmed", remove(context))
+        save(context, state)
         if (registration == null || reason != null) {
             if (reason != null) { event(state, registration, "unavailable", reason); save(context, state) }
             return
@@ -201,12 +208,13 @@ object GeofenceRuntime {
         }
         val id = UUID.randomUUID().toString()
         val active = JSONObject(registration.toString()).put("registration_id", id)
+            .put("field_test", fieldTest)
             .put("registered_elapsed_nanos", SystemClock.elapsedRealtimeNanos())
             .put("boot", boot(context)).put("last_sample_nanos", 0L).put("last_transition", 0)
-            .put("expires_elapsed_ms", SystemClock.elapsedRealtime() + lifetimeMs)
+            .put("expires_elapsed_ms", SystemClock.elapsedRealtime() + if (fieldTest) FieldTestRuntime.lifetimeMs else lifetimeMs)
         val fence = Geofence.Builder().setRequestId(id).setCircularRegion(lat, lon, radius.toFloat())
             .setTransitionTypes(Geofence.GEOFENCE_TRANSITION_EXIT or Geofence.GEOFENCE_TRANSITION_ENTER)
-            .setNotificationResponsiveness(60000).setExpirationDuration(lifetimeMs).build()
+            .setNotificationResponsiveness(60000).setExpirationDuration(if (fieldTest) FieldTestRuntime.lifetimeMs else lifetimeMs).build()
         try {
             val request = GeofencingRequest.Builder().setInitialTrigger(0).addGeofence(fence).build()
             Tasks.await(LocationServices.getGeofencingClient(context).addGeofences(request, intent(context)), 20, TimeUnit.SECONDS)
@@ -219,7 +227,8 @@ object GeofenceRuntime {
         requireDevelopment(context)
         val state = read(context); val active = state.optJSONObject("active") ?: return
         event(state, active, "unavailable", reason, receivedAt = receivedAt, source = source)
-        state.put("active", JSONObject.NULL); save(context, state); remove(context)
+        state.put("active", JSONObject.NULL); save(context, state)
+        state.put("removal_confirmed", remove(context)); save(context, state)
     }
     @Synchronized fun checkAvailability(context: Context) {
         requireDevelopment(context)
@@ -228,8 +237,9 @@ object GeofenceRuntime {
             SystemClock.elapsedRealtime() >= active.getLong("expires_elapsed_ms")) "registration_expired" else null
         if (error != null) unavailable(context, error)
     }
-    @Synchronized fun transition(context: Context, id: String, transition: Int, location: Location?, receivedAt: Long = now()) {
+    @Synchronized fun transition(context: Context, id: String, transition: Int, location: Location?, receivedAt: Long = now(), source: String = "platform_callback") {
         requireDevelopment(context)
+        check(source in setOf("platform_callback", "injected_test"))
         checkAvailability(context)
         val state = read(context); val active = state.optJSONObject("active") ?: return
         if (id != active.getString("registration_id") || transition !in setOf(1, 2)) return
@@ -238,7 +248,8 @@ object GeofenceRuntime {
         if (location == null || !location.latitude.isFinite() || !location.longitude.isFinite() ||
             location.latitude !in -90.0..90.0 || location.longitude !in -180.0..180.0 ||
             elapsed < active.getLong("registered_elapsed_nanos") || age < 0 || age > 120000000000L) {
-            event(state, active, "unavailable", "stale_or_missing_trigger_location", receivedAt = receivedAt, source = "platform_callback"); save(context, state); return
+            event(state, active, "unavailable", "stale_or_missing_trigger_location", receivedAt = receivedAt, source = source,
+                sampleTimeMillis = location?.time?.takeIf { it > 0 }); save(context, state); return
         }
         if (elapsed <= active.getLong("last_sample_nanos") || transition == active.getInt("last_transition")) return
         val distance = FloatArray(1)
@@ -248,7 +259,7 @@ object GeofenceRuntime {
         val credible = accurate && if (transition == Geofence.GEOFENCE_TRANSITION_EXIT)
             distance[0] - location.accuracy > radius else distance[0] + location.accuracy < radius
         active.put("last_sample_nanos", elapsed).put("last_transition", transition)
-        event(state, active, if (transition == 2) "geofence_exit" else "geofence_enter", "platform_transition", location, credible, receivedAt, "platform_callback")
+        event(state, active, if (transition == 2) "geofence_exit" else "geofence_enter", "platform_transition", location, credible, receivedAt, source)
         save(context, state)
         if (transition == 1) (context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager).cancel(noticeId)
         else if (credible) notifyDeparture(context)

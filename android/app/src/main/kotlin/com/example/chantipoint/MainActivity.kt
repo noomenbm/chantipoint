@@ -26,11 +26,11 @@ class MainActivity : FlutterActivity() {
         activationDocuments?.detach()
         activationDocuments = ActivationDocuments(this, flutterEngine.dartExecutor.binaryMessenger)
         worksiteMonitor?.close()
-        worksiteMonitor = DevelopmentGeofenceChannel(applicationContext, flutterEngine.dartExecutor.binaryMessenger)
+        worksiteMonitor = DevelopmentGeofenceChannel(this, flutterEngine.dartExecutor.binaryMessenger)
     }
 
     override fun onResume() { super.onResume(); foregroundLocation?.resume(); worksiteMonitor?.resume() }
-    override fun onPause() { foregroundLocation?.pause(); super.onPause() }
+    override fun onPause() { foregroundLocation?.pause(); worksiteMonitor?.pause(); super.onPause() }
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         if (activationDocuments?.activityResult(requestCode, resultCode, data) != true) {
             super.onActivityResult(requestCode, resultCode, data)

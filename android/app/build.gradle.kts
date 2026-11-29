@@ -15,6 +15,8 @@ val activationUtility = providers.gradleProperty("activationUtility").orNull == 
 val pilotAttendance = providers.gradleProperty("pilotAttendance").orNull == "true"
 val pilotValidation = providers.gradleProperty("pilotValidation").orNull == "true"
 val developmentGeofencing = providers.gradleProperty("developmentGeofencing").orNull == "true"
+val geofencingFieldTest = providers.gradleProperty("geofencingFieldTest").orNull == "true"
+check(!geofencingFieldTest || (developmentGeofencing && !pilotAttendance))
 check(listOf(journalValidation, locationValidation, enrollmentValidation, pilotValidation).count { it } <= 1)
 check(!developmentGeofencing || !(journalValidation || locationValidation || enrollmentValidation || pilotValidation || activationUtility))
 
@@ -62,6 +64,7 @@ android {
         applicationId = "com.example.chantipoint"
         buildConfigField("boolean", "PILOT_ATTENDANCE_ENABLED", pilotAttendance.toString())
         buildConfigField("boolean", "DEVELOPMENT_GEOFENCING_ENABLED", developmentGeofencing.toString())
+        buildConfigField("boolean", "GEOFENCING_FIELD_TEST", geofencingFieldTest.toString())
         if (developmentGeofencing) {
             applicationIdSuffix = ".geofencingdev"
             testInstrumentationRunner = "com.example.chantipoint.monitoring.GeofenceInstrumentation"
@@ -71,7 +74,7 @@ android {
             applicationIdSuffix = ".pilotvalidation"
             testInstrumentationRunner = "com.example.chantipoint.journal.PilotInstallationInstrumentation"
         }
-        manifestPlaceholders["appLabel"] = if (activationUtility) "Activation ChantiPoint" else "ChantiPoint"
+        manifestPlaceholders["appLabel"] = if (geofencingFieldTest) "ChantiPoint · Test de zone" else if (activationUtility) "Activation ChantiPoint" else "ChantiPoint"
         if (enrollmentValidation) {
             applicationIdSuffix = ".enrollmentvalidation"
             testInstrumentationRunner = "com.example.chantipoint.journal.DevelopmentEnrollmentInstrumentation"

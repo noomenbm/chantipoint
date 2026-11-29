@@ -1,5 +1,9 @@
 # Géorepérage des chantiers — M3.10a, développement uniquement
 
+Pour le test physique fictif sans backend de M3.10b, utiliser le
+[guide Samsung et l’application de terrain séparée](geofence-field-test.md).
+Les restrictions de recette ci-dessous décrivent le périmètre historique M3.10a.
+
 Ce parcours est **désactivé dans les APK pilotes ordinaires**. Aucun suivi sur
 téléphone physique ni déploiement Supabase/Pages n’est autorisé par ce jalon.
 Aucune sortie automatique, minuterie de départ, interrogation GPS périodique ou
