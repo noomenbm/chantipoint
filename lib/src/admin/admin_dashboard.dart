@@ -483,7 +483,12 @@ class _AdminDashboardState extends State<AdminDashboard> {
 
   List<Widget> _employees() => [
     if (widget.employeeRepository != null)
-      EmployeeManagementPanel(repository: widget.employeeRepository!)
+      EmployeeManagementPanel(
+        // Repositories change during reauthorization; private UI state belongs
+        // to this administrator/company. The gate also resets on access loss.
+        key: ValueKey((widget.user.companyId, widget.user.profileId)),
+        repository: widget.employeeRepository!,
+      )
     else ...[
       const Text(
         'Consultation des comptes employés. Les invitations et modifications seront disponibles ultérieurement.',

@@ -15,11 +15,13 @@ const invitedId = '80000000-0000-4000-8000-000000000002';
 
 class EmployeesFixture implements EmployeeManagementRepository {
   bool current = true, failChange = false;
+  bool Function()? guard;
   final changes = <Map<String, Object?>>[];
   final invites = <List<String?>>[];
   Completer<String>? pendingInvite;
+  Completer<String>? pendingReissue;
   @override
-  bool get isCurrent => current;
+  bool get isCurrent => current && (guard?.call() ?? true);
   @override
   Future<List<ManagedEmployee>> load() async => const [
     ManagedEmployee(
@@ -72,7 +74,7 @@ class EmployeesFixture implements EmployeeManagementRepository {
   @override
   Future<String> reissue(String profileId) async {
     expect(profileId, invitedId);
-    return fictionalLink();
+    return pendingReissue?.future ?? fictionalLink();
   }
 }
 

@@ -33,7 +33,9 @@ class _EmployeeManagementPanelState extends State<EmployeeManagementPanel> {
     if (!identical(oldWidget.repository, widget.repository)) {
       ++_generation;
       _busy = false;
-      _link = null;
+      // The parent keys this panel by administrator/company and disposes it on
+      // access loss. A fresh repository for the same authorization scope must
+      // invalidate pending responses, not discard an already generated link.
       if (_employees == null || _loading) _load();
     }
   }
@@ -83,7 +85,6 @@ class _EmployeeManagementPanelState extends State<EmployeeManagementPanel> {
       _confirm = null;
       _pending = null;
       _error = null;
-      _link = null;
       _name.text = e?.name ?? '';
       _email.text = e?.email ?? '';
       _number.text = e?.number ?? '';
@@ -96,27 +97,29 @@ class _EmployeeManagementPanelState extends State<EmployeeManagementPanel> {
       _editing = null;
       _confirm = null;
       _pending = null;
-      _link = null;
       _error = null;
     });
     await _load();
   }
 
   Future<void> _run(
-    Future<String?> Function(EmployeeManagementRepository) action,
-  ) async {
+    Future<String?> Function(EmployeeManagementRepository) action, {
+    bool replacesLink = false,
+  }) async {
     if (_busy || !widget.repository.isCurrent) return;
     final generation = ++_generation, repo = widget.repository;
     setState(() {
       _busy = true;
       _error = null;
-      _link = null;
+      // Issuing a replacement can invalidate the previous ticket even when
+      // the response is uncertain. Ordinary edits do not discard that link.
+      if (replacesLink) _link = null;
     });
     try {
       final link = await action(repo);
       if (!_current(generation, repo)) return;
       setState(() {
-        _link = link;
+        if (link != null) _link = link;
         _busy = false;
         _pending = null;
         _adding = false;
@@ -165,6 +168,7 @@ class _EmployeeManagementPanelState extends State<EmployeeManagementPanel> {
           email: pending['email'] as String,
           number: pending['employee_number'] as String,
         ),
+        replacesLink: true,
       );
     } else if (_editing != null) {
       _pending ??= {
@@ -424,7 +428,6 @@ class _EmployeeManagementPanelState extends State<EmployeeManagementPanel> {
                                                     ? 'reactivate'
                                                     : 'disable';
                                                 _pending = null;
-                                                _link = null;
                                                 _error = null;
                                               }),
                                         child: Text(
@@ -441,6 +444,7 @@ class _EmployeeManagementPanelState extends State<EmployeeManagementPanel> {
                                             ? null
                                             : () => _run(
                                                 (repo) => repo.reissue(e.id),
+                                                replacesLink: true,
                                               ),
                                         child: const Text('Renouveler le lien'),
                                       ),

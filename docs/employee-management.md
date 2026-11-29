@@ -69,9 +69,14 @@ l’entreprise **avant** le changement de mot de passe. L’activation exige ens
 la confirmation Auth et une empreinte du hash de mot de passe différente de
 celle relevée à l’émission. La seule confirmation du courriel ne suffit pas.
 
-Les liens ne sont ni journalisés ni stockés en base/sessionStorage. Ils restent
-en mémoire jusqu’à fermeture de la carte/changement d’autorisation, puis peuvent
-être copiés explicitement. Le presse-papiers et le partage manuel relèvent de
+Les liens ne sont ni journalisés ni stockés en base/localStorage/sessionStorage.
+Ils restent uniquement en mémoire dans la vue Employés; les revérifications du
+même administrateur et de la même entreprise ne les effacent pas (M3.9a).
+**Masquer le lien**, quitter cette vue, se déconnecter ou perdre/changer l’accès
+efface le lien. Une nouvelle émission/renouvellement retire le lien précédent
+dès la tentative, car une réponse incertaine peut déjà avoir invalidé son ticket.
+La copie exige toujours un clic explicite et un accès courant vérifié.
+Le presse-papiers et le partage manuel relèvent de
 l’administrateur. Ne pas joindre de lien, capture de requête ou mot de passe aux
 rapports de test. Les audits existants reçoivent les actions de gestion, sans
 credential, courriel, mot de passe ni contenu du profil.
